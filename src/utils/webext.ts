@@ -306,6 +306,22 @@ if (webext.isFirefox) {
   }
 }
 
+// Orion
+if (webext.isOrion && webext.inBackground) {
+  const nativeFetch = globalThis.fetch
+
+  globalThis.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
+    const url = input instanceof URL ? input.href : input
+    const headers = init?.headers
+    const normalizedInit =
+      headers && (headers instanceof Headers || Array.isArray(headers))
+        ? { ...init, headers: Object.fromEntries(new Headers(headers)) }
+        : init
+
+    return nativeFetch.call(globalThis, url, normalizedInit)
+  } as typeof fetch
+}
+
 export type { Browser }
 
 export { webext }
