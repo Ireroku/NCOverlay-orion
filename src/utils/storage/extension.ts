@@ -59,10 +59,12 @@ export const storage = new WebExtStorage({
   },
 
   onChange(key, callback) {
+    let active = true
+
     const onChangeCallback: (changes: {
       [key: string]: Browser.storage.StorageChange
     }) => void = ({ [key]: change }) => {
-      if (!change) return
+      if (!active || !change) return
 
       const current: any = change.newValue ?? null
       const prev: any = change.oldValue ?? null
@@ -75,7 +77,11 @@ export const storage = new WebExtStorage({
     extensionStorage.onChanged.addListener(onChangeCallback)
 
     return () => {
-      extensionStorage.onChanged.removeListener(onChangeCallback)
+      active = false
+
+      try {
+        extensionStorage.onChanged.removeListener(onChangeCallback)
+      } catch {}
     }
   },
 
