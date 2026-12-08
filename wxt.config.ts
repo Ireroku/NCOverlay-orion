@@ -47,6 +47,9 @@ export default defineConfig({
         }
 
         break
+
+      case 'orion':
+        break
     }
 
     return {
