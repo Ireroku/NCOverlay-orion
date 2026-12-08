@@ -3,7 +3,6 @@ import type { SettingsKey } from '@/types/storage'
 import { Divider } from '@heroui/react'
 
 import { SETTINGS_INIT_DATA } from '@/constants/settings/init-data'
-import { webext } from '@/utils/webext'
 
 import { PanelItem } from '@/components/PanelItem'
 import { SettingsInput } from '@/components/SettingsInput'
@@ -45,7 +44,7 @@ export function QuickPanel() {
 
         <ReportButton />
 
-        {webext.sidePanel && (
+        {import.meta.env.BROWSER !== 'orion' && (
           <>
             <Divider orientation="vertical" />
 

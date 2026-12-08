@@ -306,7 +306,28 @@ if (webext.isFirefox) {
   }
 }
 
-// Orion
+// Orion (Chrome / Firefox のビルドから消えるよう、ビルド定数で判定する)
+if (import.meta.env.BROWSER === 'orion') {
+  // サイドパネルが無いため、呼び出し側が分岐しなくて済むよう何もしない代替を置く
+  webext.sidePanel ??= {
+    path: undefined,
+
+    async open() {},
+
+    async close() {},
+
+    async openPopout() {
+      return undefined
+    },
+
+    async getOptions(options) {
+      return { enabled: false, tabId: options?.tabId }
+    },
+
+    async setOptions() {},
+  } as Partial<typeof Browser.sidePanel> as typeof Browser.sidePanel
+}
+
 if (webext.isOrion && webext.inBackground) {
   const nativeFetch = globalThis.fetch
 
