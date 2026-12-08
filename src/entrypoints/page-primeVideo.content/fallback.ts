@@ -83,12 +83,20 @@ interface PlaybackRequest {
 
 // 応答の JSON の読み取り (このファイルで使う JSON のパスはここにだけ書く)
 
-// GetVodPlaybackResources の vodPlaylistedPlaybackUrls.result.playbackUrls
+// GetVodPlaybackResources の playbackUrls
+// DASH で要求したとき (Chrome・Firefox) は vodPlaylistedPlaybackUrls、
+// HLS で要求したとき (iOS の Orion) は vodPlaybackUrls の下に入る
 // 検査するのは fullTitleDurationMs だけ
 // (秒に換算しても正の数になるものだけを使う。極端に小さい値は 0 秒になるため)
 function getPlaybackUrls(json: unknown): PlaybackUrls | null {
-  const playbackUrls = (json as GetVodPlaybackResources | null)
-    ?.vodPlaylistedPlaybackUrls?.result?.playbackUrls
+  const resources = json as
+    | (GetVodPlaybackResources & {
+        vodPlaybackUrls?: GetVodPlaybackResources['vodPlaylistedPlaybackUrls']
+      })
+    | null
+  const playbackUrls = (
+    resources?.vodPlaylistedPlaybackUrls ?? resources?.vodPlaybackUrls
+  )?.result?.playbackUrls
   const durationMs: unknown = playbackUrls?.fullTitleDurationMs
 
   return typeof durationMs === 'number' &&
