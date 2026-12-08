@@ -1,25 +1,25 @@
 # Orion 対応 fork の変更点
 
-対象は `main`（上流 v3.40.9、`0fe0fc0`）から `orion`（`576d7a6`）までの 9 コミットで、13 ファイル（1,208 行追加・19 行削除）が変わった。時刻はすべて UTC。
+対象は `main`（上流 v3.40.9、`0fe0fc0`）から `orion`（`576d7a6`）までの 9 コミットで、13 ファイル（1,208 行追加・19 行削除）を変更しました。時刻はすべて UTC です。
 
 ## 要約
 
-- iPhone / iPad 版 Orion Browser に入れる ZIP を `-b orion` で作れるようにした。タグを push すると GitHub Actions が ZIP をリリースに添付する。
-- Orion で起きていた 4 つの不具合を直した（ポップアップのはみ出し、ニコニコ検索が 0 件、storage のリスナー解除エラー、Prime Video で自動検索しない）。サイドパネル API が無いことで起きるエラーも、起きる前に防いだ。
-- 実機では、ニコニコ検索と、Prime Video の 2 作品でのコメント表示まで確かめた。ただしこれは組み直す前のビルドでの確認。今のコードは Orion での動作が組み直す前と同じになるように作ったが、実機ではまだ試していない。
-- Chrome / Firefox の Prime Video は上流と同じ動作のまま。違いは、作品情報（catalog）が無い応答を保存しないことだけ。Orion 用の処理はビルドの段階で Chrome / Firefox の ZIP から消える。マニフェストは上流とバイト単位で同じ。
+- iPhone / iPad 版 Orion Browser に入れる ZIP を `-b orion` で作成できるようにしました。タグを push すると、GitHub Actions が ZIP をリリースに添付します。
+- Orion で起きていた 4 つの不具合を修正しました（ポップアップのはみ出し、ニコニコ検索が 0 件になる問題、storage のリスナー解除エラー、Prime Video で自動検索しない問題）。サイドパネル API が無いことで起きるエラーも、事前に防いでいます。
+- 実機では、ニコニコ検索と、Prime Video の 2 作品でのコメント表示まで確認しました。ただし、これは組み直す前のビルドでの確認です。現在のコードも Orion での動作が組み直す前と同じになるように作っていますが、実機ではまだ試していません。
+- Chrome / Firefox の Prime Video は上流と同じ動作のままです。違いは、作品情報（catalog）が無い応答を保存しない点だけです。Orion 用の処理はビルド時に Chrome / Firefox の ZIP から除外されます。マニフェストは上流とバイト単位で同じです。
 
 ## 1. できるようになったこと
 
 | 操作 | できるようになったこと | 実機での確認 |
 |---|---|---|
-| Orion に入れる | Orion 用の ZIP（`ncoverlay-<版>-orion.zip`）を作れる。サイドパネルは含まない | 診断ビルドを実機に入れて動かした |
-| ポップアップを開く | 画面の大きさに合わせて伸び縮みする。動画を認識していれば 2 列、していなければ 1 列 | 12/08 00:54 にはみ出しが解消したことを確認 |
-| ニコニコを検索する | キーワード検索と動画 ID 検索が結果を返す。コメント取得も同じ修正で通る | 12/07 18:30 に「らき☆すた 1話」が出た。12/08 01:43 の診断で通信 13 件がすべて HTTP 200 |
-| Prime Video を再生する | 画面にタイトル要素が無くても作品と話数を特定し、自動検索からコメント表示まで進む | 組み直す前のビルドで、12/08 00:54 に 2 作品で確認。01:43 に「アオのハコ 第2期 第27話 憧れ / duration: 1486」を取得 |
-| Orion 版をリリースする | `v<版>-orion.<連番>` のタグを push すると、ZIP を作って GitHub Release（プレリリース）に添付する | 未実行 |
+| Orion に入れる | Orion 用の ZIP（`ncoverlay-<版>-orion.zip`）を作成できます。サイドパネルは含みません | 診断ビルドを実機に入れて動かしました |
+| ポップアップを開く | 画面の大きさに合わせて伸び縮みします。動画を認識していれば 2 列、していなければ 1 列になります | 12/08 00:54 にはみ出しが解消したことを確認しました |
+| ニコニコを検索する | キーワード検索と動画 ID 検索が結果を返します。コメント取得も同じ修正で通ります | 12/07 18:30 に「らき☆すた 1話」が出ました。12/08 01:43 の診断で通信 13 件がすべて HTTP 200 でした |
+| Prime Video を再生する | 画面にタイトル要素が無くても作品と話数を特定し、自動検索からコメント表示まで進みます | 組み直す前のビルドで、12/08 00:54 に 2 作品で確認しました。01:43 に「アオのハコ 第2期 第27話 憧れ / duration: 1486」を取得しました |
+| Orion 版をリリースする | `v<版>-orion.<連番>` のタグを push すると、ZIP を作成して GitHub Release（プレリリース）に添付します | 未実行 |
 
-次のことはまだ確かめていない。
+次の項目はまだ確認していません。
 
 - 組み直した後のビルド（`576d7a6`）での実機の動作
 - Prime Video で次話へ切り替わる場合と、広告を挟む場合
@@ -43,7 +43,7 @@
 | `c8242df` | Prime Video でタイトル要素が無いときの代わりの経路を Orion だけに追加 | なし（Orion のみ） |
 | `576d7a6` | リリースワークフロー `release-orion.yml` を追加 | なし（fork 専用） |
 
-組み直す前の履歴（`6ec7271` まで）は、ローカルのブランチ `orion-backup-6ec7271` に残している。
+組み直す前の履歴（`6ec7271` まで）は、ローカルのブランチ `orion-backup-6ec7271` に残しています。
 
 ### 変更ファイル
 
@@ -54,36 +54,36 @@
 - Prime Video: `src/entrypoints/page-primeVideo.content/index.ts`（上流との差は +22/−2 行）、`src/entrypoints/page-primeVideo.content/fallback.ts`（新規、811 行）
 - fork 専用: `docs/orion-notes.md`、`.github/workflows/release-orion.yml`、この文書
 
-`vod-primeVideo.content` と `README.md` は上流から変えていない。
+`vod-primeVideo.content` と `README.md` は上流から変更していません。
 
 ### ビルド対象 `-b orion`
 
-- `bun run dev:orion`、`bun run build:orion`、`bun run zip:orion` が WXT に `-b orion` を渡す。出力先は `dist/orion-mv3/`。
-- `wxt.config.ts` の `case 'orion'` は空で、共通の Manifest V3 の設定をそのまま使う。Chrome 用の `sidePanel` 権限と最低バージョン 116、Firefox 用の Gecko 設定は付かない。
-- 一括の `bun run build` と `bun run zip` は `build:*` / `zip:*` を順に実行するので、Orion も対象に加わった。
+- `bun run dev:orion`、`bun run build:orion`、`bun run zip:orion` が WXT に `-b orion` を渡します。出力先は `dist/orion-mv3/` です。
+- `wxt.config.ts` の `case 'orion'` は空で、共通の Manifest V3 の設定をそのまま使います。Chrome 用の `sidePanel` 権限と最低バージョン 116、Firefox 用の Gecko 設定は付きません。
+- 一括の `bun run build` と `bun run zip` は `build:*` / `zip:*` を順に実行するため、Orion も対象に加わりました。
 
 ### Orion かどうかの判定
 
-- 判定はどれも `import.meta.env.BROWSER === 'orion'` で、ビルドしたときに決まる定数。実行時にブラウザを判別する仕組み（UA の判定など）ではない。Chrome / Firefox のビルドでは、Orion 用の分岐はビルドの段階で消える。
-- `webext.isOrion` を使うのは、ポップアップの寸法（`App.tsx`）と background の `fetch` の包み直し（`webext.ts`）の 2 か所。
-- Prime Video のページ側（`page-primeVideo.content/index.ts`）は `webext` を読み込むと副作用があるので、`import.meta.env.BROWSER` を直接見る。
+- 判定はどれも `import.meta.env.BROWSER === 'orion'` で、ビルド時に決まる定数です。実行時にブラウザを判別する仕組み（UA の判定など）ではありません。Chrome / Firefox のビルドでは、Orion 用の分岐はビルド時に消えます。
+- `webext.isOrion` を使うのは、ポップアップの寸法（`App.tsx`）と background の `fetch` の包み直し（`webext.ts`）の 2 か所です。
+- Prime Video のページ側（`page-primeVideo.content/index.ts`）は `webext` を読み込むと副作用があるため、`import.meta.env.BROWSER` を直接参照します。
 
 ### fork 専用のファイル
 
-- `docs/orion-notes.md`: 着手前の調査メモ（229 行）。上流 v3.40.9 時点の記述なので、ポップアップの固定サイズなど、後のコミットで直した項目もそのまま残っている。
-- `.github/workflows/release-orion.yml`: 次の節で説明する。
+- `docs/orion-notes.md`: 着手前の調査メモ（229 行）です。上流 v3.40.9 時点の記述なので、ポップアップの固定サイズなど、後のコミットで修正した項目もそのまま残っています。
+- `.github/workflows/release-orion.yml`: 次の節で説明します。
 - この文書（`docs/orion-changes.md`）。
 
 ### `release-orion.yml` とリリースの手順
 
-- `v*-orion.*` に合うタグを push したときだけ動く。手動実行はできない。
-- 最初にタグを確かめる。形式が `v<版>-orion.<連番>`（連番は 1 から、先頭に 0 を付けない）で、`<版>` が `package.json` の `version` と同じでなければ失敗する。
-- 次に `bun install --frozen-lockfile`、`bun run pre`、`bun run zip:orion` を実行する。`dist/*-orion.zip` が無ければ失敗する。
-- 最後に `gh release create --verify-tag --prerelease` で、タグと同じ名前のプレリリースを作り、ZIP を添付する。
-- 版番号の更新とストアへの提出はしない。既存の `release.yml` は手動実行だけで動くので、タグの push で一緒に動くことはない。
-- fork の Settings → Actions でワークフローを有効にしておく必要がある。
+- `v*-orion.*` に一致するタグを push したときだけ動作します。手動実行はできません。
+- 最初にタグを確認します。形式が `v<版>-orion.<連番>`（連番は 1 から、先頭に 0 を付けない）で、`<版>` が `package.json` の `version` と同じでなければ失敗します。
+- 次に `bun install --frozen-lockfile`、`bun run pre`、`bun run zip:orion` を実行します。`dist/*-orion.zip` が無ければ失敗します。
+- 最後に `gh release create --verify-tag --prerelease` で、タグと同じ名前のプレリリースを作成し、ZIP を添付します。
+- 版番号の更新とストアへの提出は行いません。既存の `release.yml` は手動実行のみで動作するため、タグの push で一緒に動くことはありません。
+- fork の Settings → Actions でワークフローを有効にしておく必要があります。
 
-リリースするときは、`orion` を push したあとでタグを 1 つずつ push する。GitHub は一度に 4 つ以上のタグを push するとワークフローを起動しないので、`git push --tags` は使わない。
+リリースするときは、`orion` を push したあとでタグを 1 つずつ push します。GitHub は一度に 4 つ以上のタグを push するとワークフローを起動しないため、`git push --tags` は使いません。
 
 ```bash
 git push origin orion
@@ -91,7 +91,7 @@ git tag v3.40.9-orion.1 orion
 git push origin v3.40.9-orion.1
 ```
 
-同じ版で作り直すときは連番を上げる（`v3.40.9-orion.2`）。上流を取り込んで版が変わったら、連番は 1 に戻す。
+同じ版で作り直すときは連番を上げます（`v3.40.9-orion.2`）。上流を取り込んで版が変わったら、連番は 1 に戻します。
 
 ```mermaid
 flowchart TD
@@ -111,27 +111,27 @@ flowchart TD
 
 ## 3. 何が問題だったか
 
-Orion iOS では拡張のログ（`logger` の出力や `fetch` の記録）が見えない。そこで、値を storage に保存する一時的な診断ビルドを実機に入れ、ポップアップからコピーして持ち帰る方法で原因を確かめた。診断用のコードはコミットしていないので、git の履歴には残っていない。
+Orion iOS では拡張機能のログ（`logger` の出力や `fetch` の記録）が見えません。そこで、値を storage に保存する一時的な診断ビルドを実機に入れ、ポップアップからコピーして持ち帰る方法で原因を調査しました。診断用のコードはコミットしていないため、git の履歴には残っていません。
 
 ### 3.1 サイドパネル API が無い（予防）
 
-- 症状: 実機で起きる前に塞いだので、利用者には見えていない。
-- 原因 1: Orion iOS には Chrome の画面横に出る「サイドパネル」の仕組みが無い（Kagi の API 対応表で `sidePanel` は未登録）。そのため `webext.sidePanel` は `undefined` になる。
-- 原因 2: 上流は存在を確かめずに `webext.sidePanel.setOptions(...)` などを呼ぶ。background の起動時に呼ぶ箇所もあり、そこで例外になると後ろの初期化が走らない（実機では観測していない）。
-- 原因 3: WXT は `sidepanel/` エントリを見つけると、マニフェストに `side_panel` と `sidePanel` 権限を自動で足す。設定から権限を外すだけでは消えない。`build:orion` の出力を見て確かめた。
+- 症状: 実機で発生する前に塞いだため、利用者には見えていません。
+- 原因 1: Orion iOS には Chrome の画面横に表示される「サイドパネル」の仕組みがありません（Kagi の API 対応表で `sidePanel` は未登録）。そのため `webext.sidePanel` は `undefined` になります。
+- 原因 2: 上流は存在を確認せずに `webext.sidePanel.setOptions(...)` などを呼び出します。background の起動時に呼ぶ箇所もあり、そこで例外が発生すると以降の初期化が走りません（実機では観測していません）。
+- 原因 3: WXT は `sidepanel/` エントリを見つけると、マニフェストに `side_panel` と `sidePanel` 権限を自動で追加します。設定から権限を外すだけでは消えないことを、`build:orion` の出力を見て確認しました。
 
 ### 3.2 ポップアップが画面からはみ出す
 
-- 症状: iPad 版 Orion でポップアップを開くと、画面の外にはみ出した部分を操作できない。
-- 原因: 上流のポップアップは大きさが固定（動画を認識しているときは約 800×585px、していないときは高さ 508px）。デスクトップでは中身に合わせて窓が広がるが、Orion では窓の大きさをブラウザが決めるので、はみ出た部分に届かない。
+- 症状: iPad 版 Orion でポップアップを開くと、画面の外にはみ出した部分を操作できません。
+- 原因: 上流のポップアップは大きさが固定されています（動画を認識しているときは約 800×585px、していないときは高さ 508px）。デスクトップでは中身に合わせてウィンドウが広がりますが、Orion ではウィンドウの大きさをブラウザが決めるため、はみ出た部分に届きません。
 
 ### 3.3 ニコニコ検索が常に 0 件になる
 
-- 症状: キーワード検索をすると、読み込み表示がすぐ終わって 0 件になる。エラーも出ない。
-- 原因: Orion iOS の background では `fetch` に `URL` オブジェクトを渡すと `TypeError: Load failed` になる。文字列で渡せば成功する。検索に使うライブラリ `@midra/nco-utils` は `URL` オブジェクトのまま渡していた。
-- 失敗が見えなかった理由: ライブラリが例外を握りつぶして `null` を返し、ポップアップはそれを「0 件」と描く。拡張内のメッセージも正常な応答として返るので、どこにもエラーが出ない。
-- 確かめ方: 診断ビルドで同じ URL を `fetch(URL)`、`fetch(文字列)`、XHR の 3 通りで取得した。`fetch(URL)` だけが失敗し、ほかは HTTP 200 だった。
-- 影響の広さ: `@midra/nco-utils` 1.4.7 の `fetch` の呼び出し 24 か所のうち 19 か所が `URL` オブジェクトを渡す。検索だけでなく、コメント取得（`threads`）も同じ理由で失敗していた。
+- 症状: キーワード検索を行うと、読み込み表示がすぐ終わって 0 件になります。エラーも表示されません。
+- 原因: Orion iOS の background では、`fetch` に `URL` オブジェクトを渡すと `TypeError: Load failed` になります。文字列で渡せば成功します。検索に使うライブラリ `@midra/nco-utils` は `URL` オブジェクトのまま渡していました。
+- 失敗が見えなかった理由: ライブラリが例外を握りつぶして `null` を返し、ポップアップはそれを「0 件」として描画します。拡張機能内のメッセージも正常な応答として返るため、どこにもエラーが出ません。
+- 確認方法: 診断ビルドで同じ URL を `fetch(URL)`、`fetch(文字列)`、XHR の 3 通りで取得しました。`fetch(URL)` だけが失敗し、ほかは HTTP 200 でした。
+- 影響の広さ: `@midra/nco-utils` 1.4.7 の `fetch` の呼び出し 24 か所のうち、19 か所が `URL` オブジェクトを渡しています。検索だけでなく、コメント取得（`threads`）も同じ理由で失敗していました。
 
 ```mermaid
 sequenceDiagram
@@ -162,17 +162,17 @@ sequenceDiagram
 
 ### 3.4 storage のリスナー解除がエラーになる
 
-- 症状: 実機のログに `Doesn't have permission for module action. (storage)` が続けて出た（run2 のログで 30 件）。検索の失敗とは関係が無い。
-- 原因: 動画プレイヤーを閉じると、購読していた `storage.onChanged` のリスナーを解除する。この解除（`removeListener`）だけを、Orion はコンテンツスクリプトから呼ばれたときに拒否する。ポップアップからなら成功する。Orion 側の不具合か制限と見ているが、確かめてはいない。
-- 確かめ方: ログの直前に `storage.remove` が 7 回並んでいた。これは破棄時の `clearAll()` が消すキーの数と一致し、動画読み込み時の `clear()`（5 キー）とは区別できた。
+- 症状: 実機のログに `Doesn't have permission for module action. (storage)` が続けて出力されました（run2 のログで 30 件）。検索の失敗とは無関係です。
+- 原因: 動画プレイヤーを閉じると、購読していた `storage.onChanged` のリスナーを解除します。Orion は、コンテンツスクリプトから呼ばれたこの解除（`removeListener`）だけを拒否します。ポップアップからであれば成功します。Orion 側の不具合か制限と見ていますが、詳細は確認していません。
+- 確認方法: ログの直前に `storage.remove` が 7 回並んでいました。これは破棄時の `clearAll()` が消すキーの数と一致しており、動画読み込み時の `clear()`（5 キー）とは区別できました。
 
 ### 3.5 Prime Video で自動検索が動かない（2 段の原因）
 
-上流はページの通信を横取りして再生情報（本編の長さを含む）とカタログ（作品名・話数）を保存しておき、画面のタイトル要素の文字列でそこから作品を引く。iPhone / iPad の Orion ではこれが 2 か所で止まっていた。
+上流はページの通信を横取りして再生情報（本編の長さを含む）とカタログ（作品名・話数）を保存しておき、画面のタイトル要素の文字列を使って、保存した情報から作品を引きます。iPhone / iPad の Orion では、これが 2 か所で止まっていました。
 
-- 1 段目: 再生画面にタイトル要素 `.atvwebplayersdk-title-text` が無い。上流はタイトルが取れないと、保存した情報を見ずに `null` を返す。ログでは動画の読み込みから 7 秒後（2 秒待ちと 5 秒の探索の合計）に検索せず終わっていた。診断ビルド diag2 で、タイトル探索が 5,050ms でタイムアウトしていることを確かめた。
-- 2 段目: 代わりの経路を入れても動かなかった。診断ビルド diag3 で調べると、必要な通信はすべて取れていたが、再生情報の応答の `fullTitleDurationMs`（本編の長さ）が `null` だった。登録処理は長さが無い応答を最初に捨てるので、照合に使う情報が 1 件も登録されていなかった。
-- `null` になる理由は分かっていない。iOS 向けの応答で構造が違う可能性はあるが、確かめていない。
+- 1 段目: 再生画面にタイトル要素 `.atvwebplayersdk-title-text` がありません。上流はタイトルが取れないと、保存した情報を見ずに `null` を返します。ログでは動画の読み込みから 7 秒後（2 秒待ちと 5 秒の探索の合計）に検索せず終了していました。診断ビルド diag2 で、タイトル探索が 5,050ms でタイムアウトしていることを確認しました。
+- 2 段目: 代わりの経路を入れても動きませんでした。診断ビルド diag3 で調べると、必要な通信はすべて取れていましたが、再生情報の応答の `fullTitleDurationMs`（本編の長さ）が `null` でした。登録処理は長さが無い応答を最初に捨てるため、照合に使う情報が 1 件も登録されていませんでした。
+- `null` になる理由は分かっていません。iOS 向けの応答で構造が違う可能性はありますが、確認していません。
 
 ## 4. どう実現したか
 
@@ -180,49 +180,49 @@ sequenceDiagram
 
 | 切り替え方 | 使った所 | Chrome / Firefox での動作 |
 |---|---|---|
-| ビルド時に除外（`manifest.exclude`） | サイドパネルのエントリ | 変わらない。マニフェストは上流とバイト単位で同じ |
-| ビルド定数で分岐 | ポップアップの寸法、background の `fetch` の包み直し、Prime Video の代わりの経路 | 分岐ごとビルドから消えるので変わらない |
-| API があるかで分岐（`?.`） | background の `setOptions` 3 か所、ポップアップのサイドパネルボタン | API があれば上流と同じ |
-| 分岐しない（全ビルド共通） | storage の購読解除、Prime Video の catalog の確認 | storage は正常な環境では同じ。catalog は 5 章を参照 |
+| ビルド時に除外（`manifest.exclude`） | サイドパネルのエントリ | 変わりません。マニフェストは上流とバイト単位で同じです |
+| ビルド定数で分岐 | ポップアップの寸法、background の `fetch` の包み直し、Prime Video の代わりの経路 | 分岐ごとビルドから消えるため変わりません |
+| API があるかで分岐（`?.`） | background の `setOptions` 3 か所、ポップアップのサイドパネルボタン | API があれば上流と同じです |
+| 分岐しない（全ビルド共通） | storage の購読解除、Prime Video の catalog の確認 | storage は正常な環境では同じです。catalog は 5 章を参照してください |
 
 ### ポップアップ（`76233a9`）
 
-- Orion ビルドのときだけ、固定の高さと幅をやめる。外枠に `flex h-screen w-screen`、内側に `m-2 min-h-0 min-w-0 flex-1`、左右の列に `min-w-0 flex-1` を付け、画面の大きさに合わせて伸び縮みさせる。
-- Chrome / Firefox では上流と同じ `w-fit`、高さ 585 / 508px、左右 `w-107` / `w-93` を使う。
-- サイドパネル API が無いときは、クイックパネルのサイドパネルボタンと区切り線を描かない。
+- Orion ビルドのときだけ、固定の高さと幅をやめます。外枠に `flex h-screen w-screen`、内側に `m-2 min-h-0 min-w-0 flex-1`、左右の列に `min-w-0 flex-1` を付け、画面の大きさに合わせて伸び縮みさせます。
+- Chrome / Firefox では上流と同じ `w-fit`、高さ 585 / 508px、左右 `w-107` / `w-93` を使います。
+- サイドパネル API が無いときは、クイックパネルのサイドパネルボタンと区切り線を描画しません。
 
 ### background の `fetch`（`17bb51b`）
 
-- `webext.isOrion && webext.inBackground` のときだけ `globalThis.fetch` を包み直す。nco-utils の呼び出し元は変えずに、background の中のすべての `fetch` の呼び出しを対象にする。
-- `URL` オブジェクトは `.href`（文字列）にして本来の `fetch` に渡す。文字列と `Request` はそのまま渡す。
-- `init.headers` が `Headers` オブジェクトか配列なら、普通のオブジェクトに直す。これは予防で、実機で失敗を観測したわけではない。
+- `webext.isOrion && webext.inBackground` のときだけ `globalThis.fetch` を包み直します。nco-utils の呼び出し元は変えずに、background 内のすべての `fetch` 呼び出しを対象にします。
+- `URL` オブジェクトは `.href`（文字列）に変換して本来の `fetch` に渡します。文字列と `Request` はそのまま渡します。
+- `init.headers` が `Headers` オブジェクトか配列の場合は、通常のオブジェクトに変換します。これは予防措置であり、実機で失敗を観測したわけではありません。
 
 ### storage の購読解除（`de61ff8`）
 
-- 購読ごとに `active` フラグを持たせる。解除するときは先に `active = false` にしてから `removeListener` を呼び、例外は握りつぶす。
-- コールバックは最初に `active` を見るので、解除に失敗してリスナーが Orion 側に残っても、利用側の処理は呼ばれない。
-- 共通コードなので全ビルドに入るが、正常に解除できる環境では動作は変わらない。
+- 購読ごとに `active` フラグを持たせます。解除するときは先に `active = false` にしてから `removeListener` を呼び、例外は握りつぶします。
+- コールバックは最初に `active` を確認するため、解除に失敗してリスナーが Orion 側に残っても、利用側の処理は呼ばれません。
+- 共通コードなので全ビルドに入りますが、正常に解除できる環境では動作は変わりません。
 
 ### Prime Video の代わりの経路（`c8242df`）
 
-処理は `page-primeVideo.content/fallback.ts` にまとめた。`index.ts` からは、上流の処理の 3 か所につなぐだけにしている。
+処理は `page-primeVideo.content/fallback.ts` にまとめました。`index.ts` からは、上流の処理の 3 か所につなぐだけにしています。
 
-- 開始時: Orion ビルドのときだけ `createPlaybackFallback()` で照合の準備をする。上流のキュー（`playbackUrlsQueue` と `catalogQueue`）を渡して共有する。
-- タイトルが取れないとき: 上流は `null` を返すところで、`fallback?.getPlaybackInfo() ?? null` を返す。Chrome / Firefox では `fallback` が `null` なので、上流と同じく `null` になる。
-- 通信の横取り: Orion ビルドでは、上流の `fetch` と XHR の差し替えの代わりに `fallback.installNetworkHooks()` を呼んで戻る。フック一式を丸ごと差し替えるので、Orion の通信の観測は組み直す前と同じ順序で動く。
+- 開始時: Orion ビルドのときだけ `createPlaybackFallback()` で照合の準備をします。上流のキュー（`playbackUrlsQueue` と `catalogQueue`）を渡して共有します。
+- タイトルが取れないとき: 上流が `null` を返す箇所で、`fallback?.getPlaybackInfo() ?? null` を返します。Chrome / Firefox では `fallback` が `null` のため、上流と同じく `null` になります。
+- 通信の横取り: Orion ビルドでは、上流の `fetch` と XHR の差し替えの代わりに `fallback.installNetworkHooks()` を呼んで戻ります。フック一式を丸ごと差し替えるため、Orion の通信の観測は組み直す前と同じ順序で動きます。
 
-`fallback.ts` が外に見せるのは `createPlaybackFallback()` と、それが返す `installNetworkHooks()` / `getPlaybackInfo()` だけ。再生情報の JSON から値を取り出すパスも、Orion 用はこのファイルの中にまとめてある。
+`fallback.ts` が外部に公開しているのは `createPlaybackFallback()` と、その戻り値である `installNetworkHooks()` / `getPlaybackInfo()` だけです。再生情報の JSON から値を取り出すパスも、Orion 用はこのファイルの中にまとめています。
 
-照合の手がかりは次の 4 つ。
+照合の手がかりは次の 4 つです。
 
-- trickplay: シークのときに出る縮小画像の束（`.bif` ファイル）。再生情報の応答に載っている `.bif` の URL と、そのあと実際に要求された `.bif` の URL を照合する。
-- セッショントークン: 再生情報の応答にある `sessionHandoffToken` と、そのあと送られる `/pes/StartSession` 要求の本文の文字列を照合する。
-- 動画の切り替え: 最後の再生情報の要求のあとに、`<video>` 要素か `src` が変わったか。
-- 長さ: `video.duration` と本編の長さを比べる。広告で長くなる分は 1.5 倍＋3 秒まで許す。本編の長さが無い応答では、同じ応答に入っていた「`.bif` とトークンの組」で照合し、動画が 60 秒以上ならその長さを使う。
+- trickplay: シーク時に表示される縮小画像の束（`.bif` ファイル）です。再生情報の応答に載っている `.bif` の URL と、そのあと実際に要求された `.bif` の URL を照合します。
+- セッショントークン: 再生情報の応答にある `sessionHandoffToken` と、そのあと送られる `/pes/StartSession` 要求の本文の文字列を照合します。
+- 動画の切り替え: 最後の再生情報の要求のあとに、`<video>` 要素か `src` が変わったかどうかを見ます。
+- 長さ: `video.duration` と本編の長さを比べます。広告で長くなる分は 1.5 倍＋3 秒まで許容します。本編の長さが無い応答では、同じ応答に入っていた「`.bif` とトークンの組」で照合し、動画が 60 秒以上ならその長さを使います。
 
-1 件に絞れなければ `null` を返し、別の話を誤って検索しないようにしている。
+1 件に絞れなければ `null` を返し、別の話を誤って検索しないようにしています。
 
-拡張側（`vod-primeVideo.content`）へ返す値は上流と同じ形 `{ id, playbackUrls, catalog }` で、拡張側は `playbackUrls.fullTitleDurationMs / 1000` を長さに使う。本編の長さが無いときは、照合した動画の長さを 1000 倍して `fullTitleDurationMs` に入れる。拡張側で動画を読み直すと、要素が入れ替わったときに長さが食い違うので、照合に使った長さをページ側で決めて返す。秒→ミリ秒→秒の往復で浮動小数点の誤差が出るが、拡張側で切り捨てるので結果は変わらない。
+拡張側（`vod-primeVideo.content`）へ返す値は上流と同じ形 `{ id, playbackUrls, catalog }` で、拡張側は `playbackUrls.fullTitleDurationMs / 1000` を長さに使います。本編の長さが無いときは、照合した動画の長さを 1000 倍して `fullTitleDurationMs` に入れます。拡張側で動画を読み直すと要素が入れ替わったときに長さが食い違うため、照合に使った長さをページ側で決めて返します。秒→ミリ秒→秒の往復で浮動小数点の誤差が出ますが、拡張側で切り捨てるため結果は変わりません。
 
 ```mermaid
 flowchart TD
@@ -249,40 +249,40 @@ flowchart TD
     Pair -->|いいえ| Null
 ```
 
-設計で受け入れた限界は次の 2 つ。
+設計で受け入れた限界は次の 2 つです。
 
-- 次話の先読みが問い合わせより前に起き、次話の長さが同じだと、次話を選ぶ。先読みは再生の終盤、問い合わせは再生の開始時なので、通常は起きない想定。
-- 本編の長さが無い経路では、返す長さに広告が含まれることがある。
+- 次話の先読みが問い合わせより前に起き、かつ次話の長さが同じだと、次話を選びます。先読みは再生の終盤、問い合わせは再生の開始時に行われるため、通常は起きない想定です。
+- 本編の長さが無い経路では、返す長さに広告が含まれることがあります。
 
 ### catalog が無い応答（`04053a7`）
 
-上流は再生情報の応答から catalog を取り出してそのまま保存する。catalog が `null` の応答が 1 件でもあると、あとでタイトルと照合するときに `TypeError` になり、作品を特定できない。`catalog == null` のときは保存しないようにした。全ブラウザに入る変更で、上流にも提案できる。
+上流は再生情報の応答から catalog を取り出してそのまま保存します。catalog が `null` の応答が 1 件でもあると、あとでタイトルと照合するときに `TypeError` になり、作品を特定できません。そこで、`catalog == null` のときは保存しないようにしました。全ブラウザに入る変更で、上流にも提案できます。
 
 ### 組み直したときの確認
 
-組み直したあと、次のことを確かめた。
+組み直したあと、次の点を確認しました。
 
-- 全 9 コミットで `bun run compile` の型エラーが `main` と同じ 3 件（TS2503 が 2 件、TS7006 が 1 件）。
-- Chrome / Firefox のバンドルに `pes/StartSession` と `prototype.open` が 0 件。
-- `main` とのバンドルの差は、catalog の確認の 2 行だけ。
-- Orion のバンドルは組み直す前（`6ec7271`）と比べ、通信の横取りの処理が同じ。違うのは、拡張側へ返す値の形だけ。
-- Bun 上の模擬テスト（27 場面 × Chrome 相当 / Orion 相当）がすべて合格。ただし模擬テストのファイルは一時ディレクトリに置いていて、すでに失われている。
+- 全 9 コミットで `bun run compile` の型エラーが `main` と同じ 3 件（TS2503 が 2 件、TS7006 が 1 件）です。
+- Chrome / Firefox のバンドルに `pes/StartSession` と `prototype.open` が 0 件です。
+- `main` とのバンドルの差は、catalog の確認の 2 行だけです。
+- Orion のバンドルは組み直す前（`6ec7271`）と比べ、通信の横取りの処理が同じです。違いは、拡張側へ返す値の形だけです。
+- Bun 上の模擬テスト（27 場面 × Chrome 相当 / Orion 相当）がすべて合格しました。ただし模擬テストのファイルは一時ディレクトリに置いていたため、すでに失われています。
 
 ## 5. 上流への影響と注意点
 
 ### Chrome / Firefox で変わること
 
-- Prime Video: catalog が `null` の応答を保存しない（`04053a7`）。上流ではこの応答があると照合が `TypeError` で止まるので、良くなる方向の変化。
-- storage の購読解除: 解除のあとに届いた通知を無視する。正常な環境では通知の回数は変わらない。
-- サイドパネル: API があるかを確かめてから呼ぶ。API があれば動作は同じ。
-- 一括の `bun run build` / `bun run zip` は 3 対象になり、README の一括の例を実行すると Orion の出力が増える。既存の `release.yml` は個別のスクリプトを使うので影響しない。
-- 配布 ZIP の中身: `page-primeVideo.js` が 25,720 → 25,770 バイト。`sidepanel.html` に除外用の meta タグが残る。Firefox 提出用のソース ZIP には `docs/orion-notes.md` などの fork 専用ファイルが入る。
+- Prime Video: catalog が `null` の応答を保存しません（`04053a7`）。上流ではこの応答があると照合が `TypeError` で止まるため、改善になる変更です。
+- storage の購読解除: 解除のあとに届いた通知を無視します。正常な環境では通知の回数は変わりません。
+- サイドパネル: API があるかを確認してから呼びます。API があれば動作は同じです。
+- 一括の `bun run build` / `bun run zip` は 3 対象になり、README の一括の例を実行すると Orion の出力が増えます。既存の `release.yml` は個別のスクリプトを使うため影響しません。
+- 配布 ZIP の中身: `page-primeVideo.js` が 25,720 → 25,770 バイトになります。`sidepanel.html` には除外用の meta タグが残ります。Firefox 提出用のソース ZIP には `docs/orion-notes.md` などの fork 専用ファイルが入ります。
 
 ### 上流を取り込むときの手順
 
-Orion ビルドでは、`index.ts` が `fallback.installNetworkHooks()` を呼んだ時点で戻る。そのため、上流が `fetch` や XHR の差し替えを直しても、競合なしでマージできたうえで Orion には届かない。取り込む前に差分を読み、`fallback.ts` に移すかを決める。
+Orion ビルドでは、`index.ts` が `fallback.installNetworkHooks()` を呼んだ時点で戻ります。そのため、上流が `fetch` や XHR の差し替えを直しても、競合なしでマージできたうえで Orion には反映されません。取り込む前に差分を読み、`fallback.ts` に移すかを判断します。
 
-**1. マージする前に、上流の差分を読む。** リポジトリのルートで実行する。前回確認した上流 SHA は、最初は `0fe0fc039a34d662b8b8ea9161466d4303bb92fb`。
+**1. マージする前に、上流の差分を読みます。** リポジトリのルートで実行します。前回確認した上流 SHA は、最初は `0fe0fc039a34d662b8b8ea9161466d4303bb92fb` です。
 
 ```bash
 (
@@ -309,20 +309,20 @@ Orion ビルドでは、`index.ts` が `fallback.installNetworkHooks()` を呼�
 )
 ```
 
-比較の起点が新しい上流の祖先でなければ止まる。上流のフックが新しいモジュールを読み込むようになっていたら、そのファイルも同じ範囲で比べる。
+比較の起点が新しい上流の祖先でなければ止まります。上流のフックが新しいモジュールを読み込むようになっていたら、そのファイルも同じ範囲で比較します。
 
-**2. Orion に移すものを決める。**
+**2. Orion に移すものを決めます。**
 
-| 上流で変わった所 | 確かめる Orion のコード |
+| 上流で変わった所 | 確認する Orion のコード |
 |---|---|
-| `fetch`、XHR の `open`・`send`・`onload`、対象の URL や入力の型 | `fallback.ts` の `installNetworkHooks`。元の呼び出し、連番の取得、応答の読み取り、キューへの登録の順序を照らし合わせる |
-| 再生情報やカタログの JSON のパス、型、欠けた値の扱い | `fallback.ts` の JSON の読み取りと登録の条件。型定義が変わっていなくても、上流の取り出し方と比べる |
+| `fetch`、XHR の `open`・`send`・`onload`、対象の URL や入力の型 | `fallback.ts` の `installNetworkHooks`。元の呼び出し、連番の取得、応答の読み取り、キューへの登録の順序を照らし合わせます |
+| 再生情報やカタログの JSON のパス、型、欠けた値の扱い | `fallback.ts` の JSON の読み取りと登録の条件。型定義が変わっていなくても、上流の取り出し方と比べます |
 | `LRUQueue`、ページ間メッセージの形、拡張側が読む項目 | `fallback.ts` が使うキュー、`getPlaybackInfo` の戻り値、`index.ts` の `onPageMessage` |
-| タイトルの照合と `main()` の初期化 | 早期に戻る位置より後ろに共通の初期化が増えたら、Orion でも必要か。必要ならフックを付ける前に実行する |
+| タイトルの照合と `main()` の初期化 | 早期に戻る位置より後ろに共通の初期化が増えたら、Orion でも必要か確認します。必要ならフックを付ける前に実行します |
 
-移さないと決めた変更は、理由を取り込みの記録（マージコミットの本文など）に書く。
+移さないと決めた変更は、理由を取り込みの記録（マージコミットの本文など）に残します。
 
-**3. 取り込んだあとで確かめる。** 取り込む前に `bun run build:orion` で作った `dist/orion-mv3/content-scripts/page-primeVideo.js` を、`dist/` の外（例: `~/orion-before.js`）に写しておく。取り込みと移植をコミットしたら、次を実行する。メモリが少ない環境ではビルドを並列にせず、1 つずつ実行する。
+**3. 取り込んだあとで確認します。** 取り込む前に `bun run build:orion` で作った `dist/orion-mv3/content-scripts/page-primeVideo.js` を、`dist/` の外（例: `~/orion-before.js`）にコピーしておきます。取り込みと移植をコミットしたら、次を実行します。メモリが少ない環境ではビルドを並列にせず、1 つずつ実行します。
 
 ```bash
 (
@@ -357,25 +357,25 @@ Orion ビルドでは、`index.ts` が `fallback.installNetworkHooks()` を呼�
 )
 ```
 
-最後の差分に、移植した変更以外の違いが無いかを読む。ビルドごとに変わる識別子による差は無視してよい。確かめたら、今回の上流 SHA を次回の比較の起点にする。
+最後の差分に、移植した変更以外の違いが無いかを確認します。ビルドごとに変わる識別子による差は無視して構いません。確認したら、今回の上流 SHA を次回の比較の起点にします。
 
 ### 上流を取り込むときに競合しやすい所
 
-- `src/entrypoints/page-primeVideo.content/index.ts`: 上流はこのファイルを直近 12 か月で 11 回更新している。fork の変更は `fallback.ts` への接続点と catalog の確認だけなので、競合してもすぐ直せる。危ないのは競合しないずれのほうで、上の手順で防ぐ。
-- `src/entrypoints/popup/App.tsx`: 分岐が外枠・行・左右の列の 4 か所にある。
-- `package.json`: 上流が `scripts` に対象を足すと、隣の行で競合する。
-- `src/utils/webext.ts`: 上流も `fetch` を包むようになったら、包む順序を確かめる。
-- `release-orion.yml`: 上流の `release.yml` の更新（Actions や Bun の版）は自動では入らない。
+- `src/entrypoints/page-primeVideo.content/index.ts`: 上流はこのファイルを直近 12 か月で 11 回更新しています。fork の変更は `fallback.ts` への接続点と catalog の確認だけなので、競合してもすぐ直せます。注意が必要なのは競合しないずれのほうで、上の手順で防ぎます。
+- `src/entrypoints/popup/App.tsx`: 分岐が外枠・行・左右の列の 4 か所にあります。
+- `package.json`: 上流が `scripts` に対象を追加すると、隣の行で競合します。
+- `src/utils/webext.ts`: 上流も `fetch` を包むようになったら、包む順序を確認します。
+- `release-orion.yml`: 上流の `release.yml` の更新（Actions や Bun の版）は自動では入りません。
 
 ### 上流に提案できる改善
 
-- サイドパネル API があるかを確かめてから呼ぶ（`f3971a1`）。
-- storage の購読解除が失敗してもコールバックを止める（`de61ff8`）。
-- Prime Video で catalog が無い応答を保存しない（`04053a7`）。
+- サイドパネル API があるかを確認してから呼びます（`f3971a1`）。
+- storage の購読解除が失敗してもコールバックを止めます（`de61ff8`）。
+- Prime Video で catalog が無い応答を保存しません（`04053a7`）。
 
 ### Orion で残っている懸念（未検証）
 
-- dアニメストアのページ側（`page-dAnime`）は、ページの環境で `fetch(URL)` を呼ぶ。今回の包み直しは background だけなので、ここは対象外。
-- `StorageSizes.tsx` は共通処理を通らずに `removeListener` を直接呼ぶ。ページ側の購読（`src/utils/storage/page.ts`）は登録のたびにリスナーが増える。
-- background かどうかの判定は `extension.getBackgroundPage() === window` に頼っている。今回の実機では成り立っていた。
-- Orion iOS 1.5.7 でポップアップが半分の高さのシートになった。その高さに追従できるかは実機で見ていない。
+- dアニメストアのページ側（`page-dAnime`）は、ページの環境で `fetch(URL)` を呼びます。今回の包み直しは background だけなので、ここは対象外です。
+- `StorageSizes.tsx` は共通処理を通らずに `removeListener` を直接呼びます。ページ側の購読（`src/utils/storage/page.ts`）は登録のたびにリスナーが増えます。
+- background かどうかの判定は `extension.getBackgroundPage() === window` に頼っています。今回の実機では成り立っていました。
+- Orion iOS 1.5.7 でポップアップが半分の高さのシートになりました。その高さに追従できるかは実機で確認していません。
