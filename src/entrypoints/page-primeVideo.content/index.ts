@@ -165,6 +165,9 @@ async function main() {
                   catalogMetadataV2: { catalog },
                 },
               } = json
+              if (catalog == null) {
+                throw new Error()
+              }
 
               catalogQueue.add(entityId, catalog)
             }
@@ -218,6 +221,9 @@ async function main() {
                   catalogMetadataV2: { catalog },
                 },
               } = json
+              if (catalog == null) {
+                throw new Error()
+              }
 
               catalogQueue.add(entityId, catalog)
             }
