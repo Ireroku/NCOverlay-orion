@@ -3,6 +3,7 @@ import type { SettingsKey } from '@/types/storage'
 import { Divider } from '@heroui/react'
 
 import { SETTINGS_INIT_DATA } from '@/constants/settings/init-data'
+import { webext } from '@/utils/webext'
 
 import { PanelItem } from '@/components/PanelItem'
 import { SettingsInput } from '@/components/SettingsInput'
@@ -44,9 +45,13 @@ export function QuickPanel() {
 
         <ReportButton />
 
-        <Divider orientation="vertical" />
+        {webext.sidePanel && (
+          <>
+            <Divider orientation="vertical" />
 
-        <SidePanelButton />
+            <SidePanelButton />
+          </>
+        )}
       </div>
 
       <div className="flex h-full flex-col gap-2 overflow-y-auto p-2">

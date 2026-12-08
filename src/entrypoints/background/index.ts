@@ -129,7 +129,7 @@ async function main() {
       // サイドパネル
       case 'sidepanel':
         port.onDisconnect.addListener(() => {
-          webext.sidePanel.setOptions({
+          webext.sidePanel?.setOptions({
             enabled: false,
             tabId,
           })
@@ -144,7 +144,7 @@ async function main() {
     if (tabId === webext.tabs.TAB_ID_NONE) return
 
     if (!(await storage.get(`state:${tabId}:vod`))) {
-      webext.sidePanel.setOptions({
+      webext.sidePanel?.setOptions({
         enabled: false,
         path: webext.sidePanel.path,
         tabId,
@@ -185,7 +185,7 @@ async function main() {
   })
 
   // サイドパネル
-  webext.sidePanel.setOptions({ enabled: false })
+  webext.sidePanel?.setOptions({ enabled: false })
 
   // ポップアップをウィンドウで開く (テスト用)
   // webext.action.setPopup({ popup: '' })

@@ -11,7 +11,7 @@ export function SidePanelButton() {
 
   useEffect(() => {
     webext.getCurrentActiveTabId().then(async (tabId) => {
-      if (tabId == null) return
+      if (tabId == null || !webext.sidePanel) return
 
       const { enabled } = await webext.sidePanel.getOptions({ tabId })
 
@@ -25,9 +25,9 @@ export function SidePanelButton() {
 
     if (tabId != null) {
       if (enabled) {
-        webext.sidePanel.open({ tabId })
+        webext.sidePanel?.open({ tabId })
       } else {
-        webext.sidePanel.close({ tabId })
+        webext.sidePanel?.close({ tabId })
       }
     }
 
