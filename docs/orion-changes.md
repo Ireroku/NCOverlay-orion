@@ -1,12 +1,13 @@
 # Orion 対応 fork の変更点
 
-対象は `main`（上流 v3.40.9、`0fe0fc0`）から `orion` までのコミットです。この文書を除くと、12 ファイル（1,237 行追加・7 行削除）を変更しました。時刻はすべて UTC です。
+対象は `main`（上流 v3.40.9、`0fe0fc0`）から `orion` までのコミットです。この文書を除くと、13 ファイル（1,265 行追加・12 行削除）を変更しました。時刻はすべて UTC です。
 
 ## 要約
 
 - iPhone / iPad 版 Orion Browser に入れる ZIP を `-b orion` で作成できるようにしました。タグを push すると、GitHub Actions が ZIP をリリースに添付します。
-- Orion で起きていた 4 つの不具合を修正しました（ポップアップのはみ出し、ニコニコ検索が 0 件になる問題、storage のリスナー解除エラー、Prime Video で自動検索しない問題）。サイドパネル API が無いことで起きるエラーも、事前に防いでいます。
-- 実機では、ニコニコ検索と、Prime Video の 2 作品でのコメント表示まで確認しました。ただし、これは組み直す前のビルドでの確認です。現在のコードも Orion での動作が組み直す前と同じになるように作っていますが、実機ではまだ試していません。
+- Orion で起きていた 5 つの不具合を修正しました（ポップアップのはみ出し、ニコニコ検索が 0 件になる問題、storage のリスナー解除エラー、Prime Video で自動検索しない問題、Prime Video で本編の長さが取れず公式チャンネルが検索に出ない問題）。サイドパネル API が無いことで起きるエラーも、事前に防いでいます。
+- 狭いポップアップでは、コメントのカードをサムネイルと情報の二段に組み替えます。
+- 実機（iPad）では、現在のビルド（`cb54c66`）で Prime Video の自動検索が公式チャンネルと dアニメストアの両方を見つけ、カードが二段で表示されることを確認しました。
 - Chrome / Firefox の Prime Video は上流と同じ動作のままです。違いは、作品情報（catalog）が無い応答を保存しない点だけです。Orion 用の処理はビルド時に Chrome / Firefox の ZIP から除外されます。マニフェストは上流とバイト単位で同じです。
 
 ## 1. できるようになったこと
@@ -15,17 +16,17 @@
 |---|---|---|
 | Orion に入れる | Orion 用の ZIP（`ncoverlay-<版>-orion.zip`）を作成できます。サイドパネルは含みません | 診断ビルドを実機に入れて動かしました |
 | ポップアップを開く | 画面の大きさに合わせて伸び縮みします。動画を認識していれば 2 列、していなければ 1 列になります | 12/08 00:54 にはみ出しが解消したことを確認しました |
+| コメントのカードを見る | カードの幅が 24rem 未満のときは、サムネイルを上、情報を下の二段にします。サムネイルは右のボタンの手前まで広がり、ボタン 3 つは上下に均等に並びます | 12/08 07:51 に iPad で確認しました |
 | ニコニコを検索する | キーワード検索と動画 ID 検索が結果を返します。コメント取得も同じ修正で通ります | 12/07 18:30 に「らき☆すた 1話」が出ました。12/08 01:43 の診断で通信 13 件がすべて HTTP 200 でした |
-| Prime Video を再生する | 画面にタイトル要素が無くても作品と話数を特定し、自動検索からコメント表示まで進みます | 組み直す前のビルドで、12/08 00:54 に 2 作品で確認しました。01:43 に「アオのハコ 第2期 第27話 憧れ / duration: 1486」を取得しました |
-| Orion 版をリリースする | `v<版>-orion.<連番>` のタグを push すると、ZIP を作成して GitHub Release（プレリリース）に添付します | 未実行 |
+| Prime Video を再生する | 画面にタイトル要素が無くても作品と話数を特定し、本編の長さで自動検索してコメント表示まで進みます | 組み直す前のビルドで、12/08 00:54 に 2 作品で確認しました。12/08 07:51 に `cb54c66` のビルドで「葬送のフリーレン 第2期 第29話」の公式チャンネルと dアニメストアが自動検索で出ることを確認しました |
+| Orion 版をリリースする | `v<版>-orion.<連番>` のタグを push すると、ZIP を作成して GitHub Release（プレリリース）に添付します | `v3.40.9-orion.1` で 12/08 05:00 にプレリリースが作成されました |
 
 次の項目はまだ確認していません。
 
-- 現在のビルド（`e16efb5` 以降）での実機の動作
-- Prime Video で次話へ切り替わる場合と、広告を挟む場合
-- iPad 実機
+- iPhone 実機での現在のビルドの動作
+- Prime Video で次話へ切り替わる場合（本編に広告が継ぎ込まれた動画では、本編の長さで検索することを確認済み）
+- Prime Video のフリーレン以外の作品で、本編の長さが `vodPlaybackUrls` に入るか
 - dアニメストア、ニコニコ動画、DMM TV での動作
-- GitHub Actions でのリリース
 
 ## 2. 変わったもの・増えたもの
 
@@ -47,15 +48,19 @@
 | `17e0f9a` | Orion では `webext.ts` に何もしないサイドパネルの代替を置き、`f3971a1` で付けた `?.` を上流と同じに戻す。クイックパネルのボタンはビルド定数で外す | なし（呼び出し側が上流と同じに戻る） |
 | `64b5971` | Orion のポップアップを `App.orion.tsx` に分け、`main.tsx` で切り替える。`App.tsx` は上流と同じに戻す | なし |
 | `e16efb5` | `fetch` の包み直しをビルド定数で判定し、`webext.isOrion` を消す | なし（Chrome / Firefox のビルドから消える） |
+| `78cbd08` | この文書を現在の実装に合わせる | なし（文書のみ） |
+| `03b9df8` | Orion でカードが狭いときは、サムネイルと情報を二段にする | なし（共通の CSS にクラスが増えるだけ。5 章を参照） |
+| `1b9952e` | 二段のカードでサムネイルを広げ、ボタンを均等に並べる | なし（同上） |
+| `cb54c66` | Orion の Prime Video で、本編の長さを HLS 用の応答（`vodPlaybackUrls`）からも読む | なし（Orion のみ） |
 
 組み直す前の履歴（`6ec7271` まで）は、ローカルのブランチ `orion-backup-6ec7271` に残しています。
 
 ### 変更ファイル
 
 - ビルドの設定: `package.json`、`wxt.config.ts`、`src/entrypoints/sidepanel/index.html`
-- Orion だけで分岐する所: `src/utils/webext.ts`、`src/entrypoints/popup/main.tsx`、`src/entrypoints/popup/App.orion.tsx`（新規）、`src/entrypoints/popup/MainTabs/QuickPanel/index.tsx`
+- Orion だけで分岐する所: `src/utils/webext.ts`、`src/entrypoints/popup/main.tsx`、`src/entrypoints/popup/App.orion.tsx`（新規）、`src/entrypoints/popup/MainTabs/QuickPanel/index.tsx`、`src/components/SlotItem/index.tsx`
 - 全ビルド共通の変更: `src/utils/storage/extension.ts`
-- Prime Video: `src/entrypoints/page-primeVideo.content/index.ts`（上流との差は +22/−2 行）、`src/entrypoints/page-primeVideo.content/fallback.ts`（新規、811 行）
+- Prime Video: `src/entrypoints/page-primeVideo.content/index.ts`（上流との差は +22/−2 行）、`src/entrypoints/page-primeVideo.content/fallback.ts`（新規、819 行）
 - fork 専用: `docs/orion-notes.md`、`.github/workflows/release-orion.yml`、この文書
 
 `vod-primeVideo.content` と `README.md` は上流から変更していません。
@@ -69,7 +74,7 @@
 ### Orion かどうかの判定
 
 - 判定はどれも `import.meta.env.BROWSER === 'orion'` で、ビルド時に決まる定数です。実行時にブラウザを判別する仕組み（UA の判定など）ではありません。Chrome / Firefox のビルドでは、Orion 用の分岐はビルド時に消えます。
-- この定数で分岐するのは、`webext.ts` の Orion 用のブロック（サイドパネルの代替と `fetch` の包み直し）、ポップアップの切り替え（`main.tsx`）、クイックパネルのサイドパネルボタン（`QuickPanel/index.tsx`）、Prime Video のページ側（`page-primeVideo.content/index.ts`）です。
+- この定数で分岐するのは、`webext.ts` の Orion 用のブロック（サイドパネルの代替と `fetch` の包み直し）、ポップアップの切り替え（`main.tsx`）、クイックパネルのサイドパネルボタン（`QuickPanel/index.tsx`）、コメントのカードの二段組み（`SlotItem/index.tsx`）、Prime Video のページ側（`page-primeVideo.content/index.ts`）です。
 - `webext.isFirefox` のような実行時のフラグ（`webext.isOrion`）は置いていません。フラグにすると、値が `false` でも `false && …` の形で Chrome / Firefox のビルドにコードが残るためです。
 
 ### fork 専用のファイル
@@ -115,7 +120,7 @@ flowchart TD
 
 ## 3. 何が問題だったか
 
-Orion iOS では拡張機能のログ（`logger` の出力や `fetch` の記録）が見えません。そこで、値を storage に保存する一時的な診断ビルドを実機に入れ、ポップアップからコピーして持ち帰る方法で原因を調査しました。診断用のコードはコミットしていないため、git の履歴には残っていません。
+Orion iOS では拡張機能のログ（`logger` の出力や `fetch` の記録）が見えません。そこで、値を storage に保存する一時的な診断ビルドを実機に入れ、ポップアップからコピーして持ち帰る方法で原因を調査しました。診断用のコードはコミットしていないため、git の履歴には残っていません。3.6 の調査では、NCOverlay の診断ビルドの代わりに、Prime Video の通信と `<video>` の長さだけを記録する別の小さな拡張機能を使いました。これも fork には含めていません。
 
 ### 3.1 サイドパネル API が無い（予防）
 
@@ -176,7 +181,23 @@ sequenceDiagram
 
 - 1 段目: 再生画面にタイトル要素 `.atvwebplayersdk-title-text` がありません。上流はタイトルが取れないと、保存した情報を見ずに `null` を返します。ログでは動画の読み込みから 7 秒後（2 秒待ちと 5 秒の探索の合計）に検索せず終了していました。診断ビルド diag2 で、タイトル探索が 5,050ms でタイムアウトしていることを確認しました。
 - 2 段目: 代わりの経路を入れても動きませんでした。診断ビルド diag3 で調べると、必要な通信はすべて取れていましたが、再生情報の応答の `fullTitleDurationMs`（本編の長さ）が `null` でした。登録処理は長さが無い応答を最初に捨てるため、照合に使う情報が 1 件も登録されていませんでした。
-- `null` になる理由は分かっていません。iOS 向けの応答で構造が違う可能性はありますが、確認していません。
+- `null` になる理由は 3.6 で分かりました。応答の構造が iOS 向けでは違っていました。
+
+### 3.6 Prime Video で公式チャンネルが検索に出ない
+
+- 症状: 自動検索で dアニメストアは出ますが、ニコニコの公式チャンネルが出ません。macOS の Firefox では同じ話で公式チャンネルが出ます。
+- 原因 1: Orion は iOS の Safari として扱われるため、Prime Video は HLS（FairPlay）で再生を要求します。このとき `GetVodPlaybackResources` の応答では、`playbackUrls` が `vodPlaylistedPlaybackUrls` ではなく `vodPlaybackUrls` の下に入ります。DASH（Widevine）で要求する Chrome / Firefox は `vodPlaylistedPlaybackUrls` です。`fallback.ts` は前者しか読まなかったため、本編の長さが `null` になっていました（3.5 の 2 段目）。
+- 原因 2: 本編の長さが無い経路では、`video.duration` を長さとして検索に使います。HLS では広告が本編の動画に継ぎ込まれるため、この値は本編より長くなります。nco-utils は公式チャンネルと dアニメストアの結果を長さ ±15 秒で絞り込むため、公式チャンネルが外れていました。dアニメストアは分割版の結果が長さで絞り込まれないため残っていました。
+- 確認方法: 12/08 07:44〜07:46 に「葬送のフリーレン 第2期 第29話」を Firefox と Orion で再生し、応答を比べました。
+
+| | Firefox | Orion |
+|---|---|---|
+| 再生の方式 | DASH / Widevine | HLS / FairPlay |
+| 本編の長さが入る所 | `vodPlaylistedPlaybackUrls.result.playbackUrls` | `vodPlaybackUrls.result.playbackUrls` |
+| `fullTitleDurationMs` | 1440000 | 1440000 |
+| `video.duration` | 1440 | 1515.082（再生リストの継ぎ目 5 か所） |
+
+- NCOverlay が読むほかの値（作品名・話のタイトル・期と話の番号、`sessionHandoffToken`、trickplay の URL、StartSession の token）は、両方の応答にそろっていました。
 
 ## 4. どう実現したか
 
@@ -185,7 +206,7 @@ sequenceDiagram
 | 切り替え方 | 使った所 | Chrome / Firefox での動作 |
 |---|---|---|
 | ビルド時に除外（`manifest.exclude`） | サイドパネルのエントリ | 変わりません。マニフェストは上流とバイト単位で同じです |
-| ビルド定数で分岐 | サイドパネルの代替、ポップアップの切り替え、クイックパネルのサイドパネルボタン、background の `fetch` の包み直し、Prime Video の代わりの経路 | 分岐ごとビルドから消えるため変わりません |
+| ビルド定数で分岐 | サイドパネルの代替、ポップアップの切り替え、クイックパネルのサイドパネルボタン、コメントのカードの二段組み、background の `fetch` の包み直し、Prime Video の代わりの経路 | 分岐ごとビルドから消えるため変わりません（カードの CSS は共通の CSS に残ります） |
 | 分岐しない（全ビルド共通） | storage の購読解除、Prime Video の catalog の確認 | storage は正常な環境では同じです。catalog は 5 章を参照してください |
 
 ### サイドパネル（`17e0f9a`）
@@ -199,6 +220,14 @@ sequenceDiagram
 - Orion ビルドでは、`main.tsx` が `App.tsx` の代わりに `App.orion.tsx` を描画します。WXT は同じ名前のエントリを 2 つ置けない（`include` / `exclude` で絞り込む前に、名前の重複でエラーになる）ため、エントリごとではなく中の `App` を切り替えています。
 - `App.orion.tsx` は固定の高さと幅をやめます。外枠に `flex h-screen w-screen`、内側に `m-2 min-h-0 min-w-0 flex-1`、左右の列に `min-w-0 flex-1` を付け、画面の大きさに合わせて伸び縮みさせます。それ以外の構成は `App.tsx` と同じです。
 - `App.tsx` は上流と同じです。Chrome / Firefox のビルドからは `App.orion.tsx` が消えます。
+
+### コメントのカード（`03b9df8`、`1b9952e`）
+
+- `SlotItem/index.tsx` で、Orion ビルドのときだけカードを container query の基準（`@container`）にし、`@max-sm:`（カードの幅が 24rem 未満）のクラスを付けます。
+- 二段のときは、行を折り返し可能にし、情報の列を `order-last` と `basis-full` で 2 段目へ回します。
+- サムネイルは `aspect-video` と `flex-1` で、右のボタンの列の手前まで広げます。
+- 右のボタンの列は `justify-between` のまま、内側のボタン 2 つを包む要素を `contents` にして、ボタン 3 つを上下に均等に並べます。
+- カードが 24rem 以上あるとき（横長のポップアップなど）は、上流と同じ一段の表示です。
 
 ### background の `fetch`（`17bb51b`、`e16efb5`）
 
@@ -230,6 +259,8 @@ sequenceDiagram
 - 長さ: `video.duration` と本編の長さを比べます。広告で長くなる分は 1.5 倍＋3 秒まで許容します。本編の長さが無い応答では、同じ応答に入っていた「`.bif` とトークンの組」で照合し、動画が 60 秒以上ならその長さを使います。
 
 1 件に絞れなければ `null` を返し、別の話を誤って検索しないようにしています。
+
+本編の長さは、`vodPlaylistedPlaybackUrls` が無ければ `vodPlaybackUrls` から読みます（`cb54c66`、3.6）。読むパスは `fallback.ts` の `getPlaybackUrls` の 1 か所だけで、上流の型定義には手を入れていません。
 
 拡張側（`vod-primeVideo.content`）へ返す値は上流と同じ形 `{ id, playbackUrls, catalog }` で、拡張側は `playbackUrls.fullTitleDurationMs / 1000` を長さに使います。本編の長さが無いときは、照合した動画の長さを 1000 倍して `fullTitleDurationMs` に入れます。拡張側で動画を読み直すと要素が入れ替わったときに長さが食い違うため、照合に使った長さをページ側で決めて返します。秒→ミリ秒→秒の往復で浮動小数点の誤差が出ますが、拡張側で切り捨てるため結果は変わりません。
 
@@ -291,7 +322,7 @@ flowchart TD
 - storage の購読解除: 解除のあとに届いた通知を無視します。正常な環境では通知の回数は変わりません。
 - クイックパネル: サイドパネルボタンと区切り線を Fragment で包んだため、要素の構造が 1 段変わります。表示と動作は同じです。
 - 一括の `bun run build` / `bun run zip` は 3 対象になり、README の一括の例を実行すると Orion の出力が増えます。既存の `release.yml` は個別のスクリプトを使うため影響しません。
-- 配布 ZIP の中身: `page-primeVideo.js` が 25,720 → 25,770 バイトになります。`sidepanel.html` には除外用の meta タグが残ります。共通の CSS には、`App.orion.tsx` だけが使うクラス `.m-2` が 1 つ入ります。Firefox 提出用のソース ZIP には `docs/orion-notes.md` などの fork 専用ファイルが入ります。
+- 配布 ZIP の中身: `page-primeVideo.js` が 25,720 → 25,770 バイトになります。`sidepanel.html` には除外用の meta タグが残ります。Tailwind はソース全体からクラスを集めるため、共通の CSS には Orion だけが使うクラスが入ります。`App.orion.tsx` の `.m-2` と、カードの二段組みの `@container` と `@container not (width>=24rem)` の規則です。Chrome / Firefox ではカードにこれらのクラスが付かないため、表示は変わりません。Firefox 提出用のソース ZIP には `docs/orion-notes.md` などの fork 専用ファイルが入ります。
 
 ### 上流を取り込むときの手順
 
@@ -381,6 +412,7 @@ Orion ビルドでは、`index.ts` が `fallback.installNetworkHooks()` を呼�
 - `src/entrypoints/page-primeVideo.content/index.ts`: 上流はこのファイルを直近 12 か月で 11 回更新しています。fork の変更は `fallback.ts` への接続点と catalog の確認だけなので、競合してもすぐ直せます。注意が必要なのは競合しないずれのほうで、上の手順で防ぎます。
 - `src/entrypoints/popup/App.tsx`: fork では変えていないため競合しません。そのかわり、上流の変更は `App.orion.tsx` に自動では入りません。手順 1 の差分で確認します。
 - `src/entrypoints/popup/main.tsx`、`QuickPanel/index.tsx`: Orion 用の分岐がそれぞれ 1 か所あります。
+- `src/components/SlotItem/index.tsx`: カードの 4 つの要素の `className` に Orion 用のクラスを足しています。上流がカードの構成を変えると、隣の行で競合します。
 - `package.json`: 上流が `scripts` に対象を追加すると、隣の行で競合します。
 - `src/utils/webext.ts`: 上流も `fetch` を包むようになったら、包む順序を確認します。
 - `release-orion.yml`: 上流の `release.yml` の更新（Actions や Bun の版）は自動では入りません。
@@ -396,3 +428,4 @@ Orion ビルドでは、`index.ts` が `fallback.installNetworkHooks()` を呼�
 - `StorageSizes.tsx` は共通処理を通らずに `removeListener` を直接呼びます。ページ側の購読（`src/utils/storage/page.ts`）は登録のたびにリスナーが増えます。
 - background かどうかの判定は `extension.getBackgroundPage() === window` に頼っています。今回の実機では成り立っていました。
 - Orion iOS 1.5.7 でポップアップが半分の高さのシートになりました。その高さに追従できるかは実機で確認していません。
+- Prime Video の本編の長さが `vodPlaybackUrls` に入ることは、1 作品の 1 話でしか確かめていません。見つからない作品では、これまでどおり広告を含む動画の長さで検索します。
