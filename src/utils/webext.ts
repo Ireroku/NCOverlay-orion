@@ -55,7 +55,6 @@ declare module 'wxt/browser' {
     export var isChrome: boolean
     export var isFirefox: boolean
     export var isSafari: boolean
-    export var isOrion: boolean
 
     export var inBackground: boolean
     export var inContentScript: boolean
@@ -77,7 +76,6 @@ webext.isChrome =
   import.meta.env.CHROME || import.meta.env.EDGE || import.meta.env.OPERA
 webext.isFirefox = import.meta.env.FIREFOX
 webext.isSafari = import.meta.env.SAFARI
-webext.isOrion = import.meta.env.BROWSER === 'orion'
 
 const { protocol, pathname, search } = location
 
@@ -328,7 +326,7 @@ if (import.meta.env.BROWSER === 'orion') {
   } as Partial<typeof Browser.sidePanel> as typeof Browser.sidePanel
 }
 
-if (webext.isOrion && webext.inBackground) {
+if (import.meta.env.BROWSER === 'orion' && webext.inBackground) {
   const nativeFetch = globalThis.fetch
 
   globalThis.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
