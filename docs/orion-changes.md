@@ -1,6 +1,6 @@
 # Orion 対応 fork の変更点
 
-対象は `main`（上流 v3.40.9、`0fe0fc0`）から `orion`（`576d7a6`）までの 9 コミットで、13 ファイル（1,208 行追加・19 行削除）を変更しました。時刻はすべて UTC です。
+対象は `main`（上流 v3.40.9、`0fe0fc0`）から `orion` までのコミットです。この文書を除くと、12 ファイル（1,237 行追加・7 行削除）を変更しました。時刻はすべて UTC です。
 
 ## 要約
 
@@ -21,7 +21,7 @@
 
 次の項目はまだ確認していません。
 
-- 組み直した後のビルド（`576d7a6`）での実機の動作
+- 現在のビルド（`e16efb5` 以降）での実機の動作
 - Prime Video で次話へ切り替わる場合と、広告を挟む場合
 - iPad 実機
 - dアニメストア、ニコニコ動画、DMM TV での動作
@@ -35,21 +35,25 @@
 |---|---|---|
 | `fb94fff` | 調査メモ `docs/orion-notes.md` を追加 | なし（文書のみ） |
 | `c5199d7` | ビルド対象 `orion` と `webext.isOrion` を追加。サイドパネルを Orion ビルドから外す | なし |
-| `f3971a1` | `sidePanel` を呼ぶ前に API があるかを確かめる | API があれば動作は同じ |
-| `76233a9` | ポップアップの大きさを親に合わせる | なし（Orion のみ） |
+| `f3971a1` | `sidePanel` を呼ぶ前に API があるかを確かめる（`17e0f9a` で置き換え） | API があれば動作は同じ |
+| `76233a9` | ポップアップの大きさを親に合わせる（`64b5971` で置き換え） | なし（Orion のみ） |
 | `17bb51b` | background の `fetch` に渡す引数を直す | なし（Orion の background のみ） |
 | `de61ff8` | storage の購読解除が失敗してもコールバックを止める | 正常に解除できる環境では動作は同じ |
 | `04053a7` | Prime Video で catalog が無い応答を保存しない | あり（全ビルド、5 章を参照） |
 | `c8242df` | Prime Video でタイトル要素が無いときの代わりの経路を Orion だけに追加 | なし（Orion のみ） |
 | `576d7a6` | リリースワークフロー `release-orion.yml` を追加 | なし（fork 専用） |
+| `94c97df` | この文書を追加 | なし（文書のみ） |
+| `239c694` | この文書を推敲 | なし（文書のみ） |
+| `17e0f9a` | Orion では `webext.ts` に何もしないサイドパネルの代替を置き、`f3971a1` で付けた `?.` を上流と同じに戻す。クイックパネルのボタンはビルド定数で外す | なし（呼び出し側が上流と同じに戻る） |
+| `64b5971` | Orion のポップアップを `App.orion.tsx` に分け、`main.tsx` で切り替える。`App.tsx` は上流と同じに戻す | なし |
+| `e16efb5` | `fetch` の包み直しをビルド定数で判定し、`webext.isOrion` を消す | なし（Chrome / Firefox のビルドから消える） |
 
 組み直す前の履歴（`6ec7271` まで）は、ローカルのブランチ `orion-backup-6ec7271` に残しています。
 
 ### 変更ファイル
 
 - ビルドの設定: `package.json`、`wxt.config.ts`、`src/entrypoints/sidepanel/index.html`
-- Orion だけで分岐する所: `src/utils/webext.ts`、`src/entrypoints/popup/App.tsx`
-- サイドパネル API の存在確認: `src/entrypoints/background/index.ts`、`src/entrypoints/popup/MainTabs/QuickPanel/index.tsx`、`SidePanelButton.tsx`
+- Orion だけで分岐する所: `src/utils/webext.ts`、`src/entrypoints/popup/main.tsx`、`src/entrypoints/popup/App.orion.tsx`（新規）、`src/entrypoints/popup/MainTabs/QuickPanel/index.tsx`
 - 全ビルド共通の変更: `src/utils/storage/extension.ts`
 - Prime Video: `src/entrypoints/page-primeVideo.content/index.ts`（上流との差は +22/−2 行）、`src/entrypoints/page-primeVideo.content/fallback.ts`（新規、811 行）
 - fork 専用: `docs/orion-notes.md`、`.github/workflows/release-orion.yml`、この文書
@@ -65,8 +69,8 @@
 ### Orion かどうかの判定
 
 - 判定はどれも `import.meta.env.BROWSER === 'orion'` で、ビルド時に決まる定数です。実行時にブラウザを判別する仕組み（UA の判定など）ではありません。Chrome / Firefox のビルドでは、Orion 用の分岐はビルド時に消えます。
-- `webext.isOrion` を使うのは、ポップアップの寸法（`App.tsx`）と background の `fetch` の包み直し（`webext.ts`）の 2 か所です。
-- Prime Video のページ側（`page-primeVideo.content/index.ts`）は `webext` を読み込むと副作用があるため、`import.meta.env.BROWSER` を直接参照します。
+- この定数で分岐するのは、`webext.ts` の Orion 用のブロック（サイドパネルの代替と `fetch` の包み直し）、ポップアップの切り替え（`main.tsx`）、クイックパネルのサイドパネルボタン（`QuickPanel/index.tsx`）、Prime Video のページ側（`page-primeVideo.content/index.ts`）です。
+- `webext.isFirefox` のような実行時のフラグ（`webext.isOrion`）は置いていません。フラグにすると、値が `false` でも `false && …` の形で Chrome / Firefox のビルドにコードが残るためです。
 
 ### fork 専用のファイル
 
@@ -117,7 +121,7 @@ Orion iOS では拡張機能のログ（`logger` の出力や `fetch` の記録�
 
 - 症状: 実機で発生する前に塞いだため、利用者には見えていません。
 - 原因 1: Orion iOS には Chrome の画面横に表示される「サイドパネル」の仕組みがありません（Kagi の API 対応表で `sidePanel` は未登録）。そのため `webext.sidePanel` は `undefined` になります。
-- 原因 2: 上流は存在を確認せずに `webext.sidePanel.setOptions(...)` などを呼び出します。background の起動時に呼ぶ箇所もあり、そこで例外が発生すると以降の初期化が走りません（実機では観測していません）。
+- 原因 2: 上流は存在を確認せずに `webext.sidePanel.setOptions(...)` などを呼び出します。Firefox では `webext.ts` が `sidebarAction` を使った代替を置いているため、この呼び方で動きます。Orion にはどちらも無いため、そのまま呼ぶと例外になります。background の起動時に呼ぶ箇所もあり、そこで例外が発生すると以降の初期化が走りません（実機では観測していません）。
 - 原因 3: WXT は `sidepanel/` エントリを見つけると、マニフェストに `side_panel` と `sidePanel` 権限を自動で追加します。設定から権限を外すだけでは消えないことを、`build:orion` の出力を見て確認しました。
 
 ### 3.2 ポップアップが画面からはみ出す
@@ -181,19 +185,24 @@ sequenceDiagram
 | 切り替え方 | 使った所 | Chrome / Firefox での動作 |
 |---|---|---|
 | ビルド時に除外（`manifest.exclude`） | サイドパネルのエントリ | 変わりません。マニフェストは上流とバイト単位で同じです |
-| ビルド定数で分岐 | ポップアップの寸法、background の `fetch` の包み直し、Prime Video の代わりの経路 | 分岐ごとビルドから消えるため変わりません |
-| API があるかで分岐（`?.`） | background の `setOptions` 3 か所、ポップアップのサイドパネルボタン | API があれば上流と同じです |
+| ビルド定数で分岐 | サイドパネルの代替、ポップアップの切り替え、クイックパネルのサイドパネルボタン、background の `fetch` の包み直し、Prime Video の代わりの経路 | 分岐ごとビルドから消えるため変わりません |
 | 分岐しない（全ビルド共通） | storage の購読解除、Prime Video の catalog の確認 | storage は正常な環境では同じです。catalog は 5 章を参照してください |
 
-### ポップアップ（`76233a9`）
+### サイドパネル（`17e0f9a`）
 
-- Orion ビルドのときだけ、固定の高さと幅をやめます。外枠に `flex h-screen w-screen`、内側に `m-2 min-h-0 min-w-0 flex-1`、左右の列に `min-w-0 flex-1` を付け、画面の大きさに合わせて伸び縮みさせます。
-- Chrome / Firefox では上流と同じ `w-fit`、高さ 585 / 508px、左右 `w-107` / `w-93` を使います。
-- サイドパネル API が無いときは、クイックパネルのサイドパネルボタンと区切り線を描画しません。
+- Orion ビルドでは、`webext.ts` が何もしない `webext.sidePanel` を置きます。`setOptions` などは何もせず、`getOptions` は `enabled: false` を返します。Firefox で `sidebarAction` を使った代替を置いているのと同じ考え方で、background などの呼び出し側は上流のままにしています。
+- クイックパネルのサイドパネルボタンと区切り線は、Orion ビルドでは描画しません。代替は何もしないため、ボタンを出すと押しても反応しないからです。
+- サイドパネルのエントリは `manifest.exclude` で Orion ビルドから外します。外さないと、WXT が `side_panel` と `sidePanel` 権限をマニフェストに自動で追加します（3.1 の原因 3）。
 
-### background の `fetch`（`17bb51b`）
+### ポップアップ（`76233a9`、`64b5971`）
 
-- `webext.isOrion && webext.inBackground` のときだけ `globalThis.fetch` を包み直します。nco-utils の呼び出し元は変えずに、background 内のすべての `fetch` 呼び出しを対象にします。
+- Orion ビルドでは、`main.tsx` が `App.tsx` の代わりに `App.orion.tsx` を描画します。WXT は同じ名前のエントリを 2 つ置けない（`include` / `exclude` で絞り込む前に、名前の重複でエラーになる）ため、エントリごとではなく中の `App` を切り替えています。
+- `App.orion.tsx` は固定の高さと幅をやめます。外枠に `flex h-screen w-screen`、内側に `m-2 min-h-0 min-w-0 flex-1`、左右の列に `min-w-0 flex-1` を付け、画面の大きさに合わせて伸び縮みさせます。それ以外の構成は `App.tsx` と同じです。
+- `App.tsx` は上流と同じです。Chrome / Firefox のビルドからは `App.orion.tsx` が消えます。
+
+### background の `fetch`（`17bb51b`、`e16efb5`）
+
+- Orion ビルドで、かつ `webext.inBackground` のときだけ `globalThis.fetch` を包み直します。nco-utils の呼び出し元は変えずに、background 内のすべての `fetch` 呼び出しを対象にします。
 - `URL` オブジェクトは `.href`（文字列）に変換して本来の `fetch` に渡します。文字列と `Request` はそのまま渡します。
 - `init.headers` が `Headers` オブジェクトか配列の場合は、通常のオブジェクトに変換します。これは予防措置であり、実機で失敗を観測したわけではありません。
 
@@ -266,6 +275,12 @@ flowchart TD
 - Chrome / Firefox のバンドルに `pes/StartSession` と `prototype.open` が 0 件です。
 - `main` とのバンドルの差は、catalog の確認の 2 行だけです。
 - Orion のバンドルは組み直す前（`6ec7271`）と比べ、通信の横取りの処理が同じです。違いは、拡張側へ返す値の形だけです。
+
+`17e0f9a`〜`e16efb5` のあとにも、次の点を確認しました。
+
+- 3 コミットとも `bun run compile` の型エラーは同じ 3 件です。
+- Chrome / Firefox のバンドルを `main` と比べると、差は storage の購読解除、catalog の確認、クイックパネルの Fragment 1 つ、共通 CSS の `.m-2` 1 つだけです。Orion 用の代替・`fetch` の包み直し・`App.orion.tsx` は入っていません。マニフェストは `main` とバイト単位で同じです。
+- Orion のバンドルには、サイドパネルの代替と `fetch` の包み直しが共通チャンクに入り、background もそれを読み込みます。ポップアップは `App.orion.tsx` のレイアウトです。マニフェストは `239c694` と同じです。
 - Bun 上の模擬テスト（27 場面 × Chrome 相当 / Orion 相当）がすべて合格しました。ただし模擬テストのファイルは一時ディレクトリに置いていたため、すでに失われています。
 
 ## 5. 上流への影響と注意点
@@ -274,9 +289,9 @@ flowchart TD
 
 - Prime Video: catalog が `null` の応答を保存しません（`04053a7`）。上流ではこの応答があると照合が `TypeError` で止まるため、改善になる変更です。
 - storage の購読解除: 解除のあとに届いた通知を無視します。正常な環境では通知の回数は変わりません。
-- サイドパネル: API があるかを確認してから呼びます。API があれば動作は同じです。
+- クイックパネル: サイドパネルボタンと区切り線を Fragment で包んだため、要素の構造が 1 段変わります。表示と動作は同じです。
 - 一括の `bun run build` / `bun run zip` は 3 対象になり、README の一括の例を実行すると Orion の出力が増えます。既存の `release.yml` は個別のスクリプトを使うため影響しません。
-- 配布 ZIP の中身: `page-primeVideo.js` が 25,720 → 25,770 バイトになります。`sidepanel.html` には除外用の meta タグが残ります。Firefox 提出用のソース ZIP には `docs/orion-notes.md` などの fork 専用ファイルが入ります。
+- 配布 ZIP の中身: `page-primeVideo.js` が 25,720 → 25,770 バイトになります。`sidepanel.html` には除外用の meta タグが残ります。共通の CSS には、`App.orion.tsx` だけが使うクラス `.m-2` が 1 つ入ります。Firefox 提出用のソース ZIP には `docs/orion-notes.md` などの fork 専用ファイルが入ります。
 
 ### 上流を取り込むときの手順
 
@@ -301,6 +316,7 @@ Orion ビルドでは、`index.ts` が `fallback.installNetworkHooks()` を呼�
     src/utils/dom/querySelectorAsync.ts
     src/utils/extension/page/checkVodEnable.ts
     src/types/vod/primeVideo
+    src/entrypoints/popup/App.tsx
   )
   printf '上流の比較範囲 %s..%s\n' "$old" "$new"
   # ファイルの移動や、新しい共通モジュールの追加も一覧で拾う
@@ -318,6 +334,7 @@ Orion ビルドでは、`index.ts` が `fallback.installNetworkHooks()` を呼�
 | `fetch`、XHR の `open`・`send`・`onload`、対象の URL や入力の型 | `fallback.ts` の `installNetworkHooks`。元の呼び出し、連番の取得、応答の読み取り、キューへの登録の順序を照らし合わせます |
 | 再生情報やカタログの JSON のパス、型、欠けた値の扱い | `fallback.ts` の JSON の読み取りと登録の条件。型定義が変わっていなくても、上流の取り出し方と比べます |
 | `LRUQueue`、ページ間メッセージの形、拡張側が読む項目 | `fallback.ts` が使うキュー、`getPlaybackInfo` の戻り値、`index.ts` の `onPageMessage` |
+| `src/entrypoints/popup/App.tsx` | `App.orion.tsx`。寸法以外の変更（子の部品の追加など）を反映します |
 | タイトルの照合と `main()` の初期化 | 早期に戻る位置より後ろに共通の初期化が増えたら、Orion でも必要か確認します。必要ならフックを付ける前に実行します |
 
 移さないと決めた変更は、理由を取り込みの記録（マージコミットの本文など）に残します。
@@ -362,14 +379,14 @@ Orion ビルドでは、`index.ts` が `fallback.installNetworkHooks()` を呼�
 ### 上流を取り込むときに競合しやすい所
 
 - `src/entrypoints/page-primeVideo.content/index.ts`: 上流はこのファイルを直近 12 か月で 11 回更新しています。fork の変更は `fallback.ts` への接続点と catalog の確認だけなので、競合してもすぐ直せます。注意が必要なのは競合しないずれのほうで、上の手順で防ぎます。
-- `src/entrypoints/popup/App.tsx`: 分岐が外枠・行・左右の列の 4 か所にあります。
+- `src/entrypoints/popup/App.tsx`: fork では変えていないため競合しません。そのかわり、上流の変更は `App.orion.tsx` に自動では入りません。手順 1 の差分で確認します。
+- `src/entrypoints/popup/main.tsx`、`QuickPanel/index.tsx`: Orion 用の分岐がそれぞれ 1 か所あります。
 - `package.json`: 上流が `scripts` に対象を追加すると、隣の行で競合します。
 - `src/utils/webext.ts`: 上流も `fetch` を包むようになったら、包む順序を確認します。
 - `release-orion.yml`: 上流の `release.yml` の更新（Actions や Bun の版）は自動では入りません。
 
 ### 上流に提案できる改善
 
-- サイドパネル API があるかを確認してから呼びます（`f3971a1`）。
 - storage の購読解除が失敗してもコールバックを止めます（`de61ff8`）。
 - Prime Video で catalog が無い応答を保存しません（`04053a7`）。
 
