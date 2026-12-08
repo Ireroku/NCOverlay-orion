@@ -134,6 +134,9 @@ export function SlotItem({
 
   const isError = detail.status === 'error'
 
+  // Orion はポップアップが狭いため、カードが狭いときは情報をサムネイルの下に回す
+  const isStackable = import.meta.env.BROWSER === 'orion'
+
   const onPressAdd = isSearch ? (onAdd ?? getAddFunction(detail)) : null
 
   async function onPressRemove() {
@@ -153,7 +156,8 @@ export function SlotItem({
     <PanelItem
       className={cn(
         isError && 'bg-danger/15',
-        isDisabled && 'pointer-events-none opacity-50'
+        isDisabled && 'pointer-events-none opacity-50',
+        isStackable && '@container'
       )}
       classNames={{
         ...classNames,
@@ -169,13 +173,15 @@ export function SlotItem({
           'relative flex flex-row p-1',
           isSearch
             ? ['gap-1.5', detail.type === 'jikkyo' ? 'h-17' : 'h-20.5']
-            : 'h-23 gap-2'
+            : 'h-23 gap-2',
+          isStackable && '@max-sm:h-auto @max-sm:flex-wrap'
         )}
       >
         <div
           className={cn(
             'relative h-full shrink-0',
-            (detail.hidden || detail.skip) && '*:opacity-50'
+            (detail.hidden || detail.skip) && '*:opacity-50',
+            isStackable && (isSearch ? '@max-sm:h-20.5' : '@max-sm:h-23')
           )}
         >
           {/* サムネイル */}
@@ -205,7 +211,9 @@ export function SlotItem({
         <div
           className={cn(
             'flex size-full flex-col gap-0.5',
-            (detail.hidden || detail.skip) && 'opacity-50'
+            (detail.hidden || detail.skip) && 'opacity-50',
+            isStackable &&
+              '@max-sm:order-last @max-sm:h-auto @max-sm:basis-full'
           )}
         >
           {/* 日付 */}
@@ -234,7 +242,8 @@ export function SlotItem({
           <div
             className={cn(
               'flex shrink-0 flex-col justify-between gap-1',
-              detail.status !== 'ready' && 'pointer-events-none opacity-50'
+              detail.status !== 'ready' && 'pointer-events-none opacity-50',
+              isStackable && '@max-sm:ml-auto @max-sm:h-23'
             )}
           >
             <div className="flex shrink-0 flex-col gap-1">
