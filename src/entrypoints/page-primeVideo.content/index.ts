@@ -18,6 +18,8 @@ import { querySelectorAsync } from '@/utils/dom/querySelectorAsync'
 import { checkVodEnable } from '@/utils/extension/page/checkVodEnable'
 import { onPageMessage } from '@/messaging/page'
 
+import { createPlaybackFallback } from './fallback'
+
 const vod: VodKey = 'primeVideo'
 
 export default defineContentScript({
@@ -36,7 +38,7 @@ const SUBTITLE_SHORT_REGEXP =
 
 export interface PrimeVideoPlaybackInfo {
   id: string
-  playbackUrls: PlaybackUrls
+  playbackUrls: Pick<PlaybackUrls, 'fullTitleDurationMs'>
   catalog: Catalog
 }
 
@@ -47,6 +49,12 @@ async function main() {
 
   const playbackUrlsQueue = new LRUQueue<PlaybackUrls>(25)
   const catalogQueue = new LRUQueue<Catalog>(25)
+
+  // Orion: DOM からタイトルを取得できない場合のフォールバック
+  const fallback =
+    import.meta.env.BROWSER === 'orion'
+      ? createPlaybackFallback({ playbackUrlsQueue, catalogQueue })
+      : null
 
   onPageMessage('page:primeVideo:getPlaybackInfo', async () => {
     const titleTextElem = await querySelectorAsync(
@@ -66,7 +74,7 @@ async function main() {
     logger.log('subtitleText', subtitleText)
 
     if (!titleText) {
-      return null
+      return fallback?.getPlaybackInfo() ?? null
     }
 
     const {
@@ -113,6 +121,12 @@ async function main() {
 
     return { id, playbackUrls, catalog }
   })
+
+  // Orion: fetch と XMLHttpRequest は fallback.ts で差し替える
+  if (fallback) {
+    fallback.installNetworkHooks()
+    return
+  }
 
   // fetch
   window.fetch = new Proxy(window.fetch, {
