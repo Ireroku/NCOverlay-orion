@@ -181,7 +181,8 @@ export function SlotItem({
           className={cn(
             'relative h-full shrink-0',
             (detail.hidden || detail.skip) && '*:opacity-50',
-            isStackable && (isSearch ? '@max-sm:h-20.5' : '@max-sm:h-23')
+            isStackable &&
+              '@max-sm:aspect-video @max-sm:h-auto @max-sm:min-w-0 @max-sm:flex-1 @max-sm:self-start'
           )}
         >
           {/* サムネイル */}
@@ -242,11 +243,16 @@ export function SlotItem({
           <div
             className={cn(
               'flex shrink-0 flex-col justify-between gap-1',
-              detail.status !== 'ready' && 'pointer-events-none opacity-50',
-              isStackable && '@max-sm:ml-auto @max-sm:h-23'
+              detail.status !== 'ready' && 'pointer-events-none opacity-50'
             )}
           >
-            <div className="flex shrink-0 flex-col gap-1">
+            <div
+              className={cn(
+                'flex shrink-0 flex-col gap-1',
+                // 二段のときは 3 つのボタンを上下に均等に並べる
+                isStackable && '@max-sm:contents'
+              )}
+            >
               {/* 非表示 */}
               <HideButton
                 id={detail.id}
