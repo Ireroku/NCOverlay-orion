@@ -42,6 +42,7 @@ export class NCOPatcher {
   #tabId: number | null = null
   #video: HTMLVideoElement | null = null
   #nco: NCOverlay | null = null
+  #setVideoSeq = 0
 
   get nco() {
     return this.#nco
@@ -62,10 +63,13 @@ export class NCOPatcher {
   async dispose() {
     logger.log('NCOPatcher.dispose()')
 
-    await this.#nco?.dispose()
+    this.#setVideoSeq++
 
+    const prevNco = this.#nco
     this.#video = null
     this.#nco = null
+
+    await prevNco?.dispose()
   }
 
   async setVideo(
@@ -76,28 +80,62 @@ export class NCOPatcher {
 
     logger.log('NCOPatcher.setVideo()')
 
+    const seq = ++this.#setVideoSeq
     this.#video = video
 
-    if (this.#tabId === null) {
-      const tab = await sendExtensionMessage('bg:getCurrentTab', null)
+    try {
+      if (this.#tabId === null) {
+        const tab = await sendExtensionMessage('bg:getCurrentTab', null)
 
-      this.#tabId = tab?.id!
+        if (seq !== this.#setVideoSeq) return
+
+        if (tab?.id == null) {
+          this.#video = null
+          logger.error('NCOPatcher.setVideo(): failed to get current tab id')
+          return
+        }
+
+        this.#tabId = tab.id
+      }
+
+      const prevNco = this.#nco
+      this.#nco = null
+      await prevNco?.dispose()
+
+      if (seq !== this.#setVideoSeq) return
+    } catch (err) {
+      if (seq === this.#setVideoSeq) {
+        this.#video = null
+      }
+      throw err
     }
 
-    await this.#nco?.dispose()
+    const nco = new NCOverlay(this.#tabId, this.#video, this.#functions)
+    this.#nco = nco
 
-    this.#nco = new NCOverlay(this.#tabId, this.#video, this.#functions)
+    await Promise.all([
+      nco.state.set('vod', this.#vod),
+      nco.state.set('fileDetail', fileDetail),
+    ])
 
-    this.#nco.state.set('vod', this.#vod)
-    this.#nco.state.set('fileDetail', fileDetail)
+    if (seq !== this.#setVideoSeq || this.#nco !== nco) return
 
-    const loadInfo = async () => {
-      if (!this.#nco) return
+    let runSeq = 0
+
+    const isStale = (currentRunSeq: number) =>
+      seq !== this.#setVideoSeq ||
+      this.#nco !== nco ||
+      currentRunSeq !== runSeq
+
+    const loadInfo = async (currentRunSeq: number) => {
+      if (isStale(currentRunSeq)) return
 
       logger.log('NCOPatcher.setVideo > loadInfo()')
 
       try {
-        const info = await this.#init.getInfo(this.#nco)
+        const info = await this.#init.getInfo(nco)
+
+        if (isStale(currentRunSeq)) return
 
         let parsed: ParsedResult | undefined
 
@@ -119,15 +157,21 @@ export class NCOPatcher {
           }
         }
 
+        const rawDuration = info?.duration
         const args: StateInfo = {
           input: parsed ?? '',
-          duration: info ? Math.floor(info.duration) : 0,
+          duration:
+            rawDuration != null && Number.isFinite(rawDuration)
+              ? Math.floor(rawDuration)
+              : 0,
           chapters: info?.chapters,
           disableAdjustJikkyoOffset: info?.disableAdjustJikkyoOffset,
           isNhkOndemand: info?.isNhkOndemand,
         }
 
-        await this.#nco.state.set('info', args)
+        if (isStale(currentRunSeq)) return
+
+        await nco.state.set('info', args)
 
         logger.log('state.info', args)
       } catch (err) {
@@ -135,21 +179,27 @@ export class NCOPatcher {
       }
     }
 
-    const autoSearch = async () => {
-      if (!this.#nco) return
+    const autoSearch = async (currentRunSeq: number) => {
+      if (isStale(currentRunSeq)) return
 
       logger.log('NCOPatcher.setVideo > autoSearch()')
 
-      const status = await this.#nco.state.get('status')
+      const status = await nco.state.get('status')
+
+      if (isStale(currentRunSeq)) return
 
       if (status === 'searching' || status === 'loading') {
         return
       }
 
-      await this.#nco.state.set('status', 'searching')
+      await nco.state.set('status', 'searching')
+
+      if (isStale(currentRunSeq)) return
 
       try {
-        const info = await this.#nco.state.get('info')
+        const info = await nco.state.get('info')
+
+        if (isStale(currentRunSeq)) return
 
         const [targets, jikkyoChannelIds, jikkyoIgnoreRerun] =
           await settings.get(
@@ -157,6 +207,8 @@ export class NCOPatcher {
             'autoSearch:jikkyoChannelIds',
             'autoSearch:jikkyoIgnoreRerun'
           )
+
+        if (isStale(currentRunSeq)) return
 
         const args: (NCOSearcherAutoSearchArgs & StateInfo) | null = {
           input: '',
@@ -170,21 +222,23 @@ export class NCOPatcher {
         // 自動検索
         if (targets.length && args.input && args.duration) {
           if (this.#init.autoSearch) {
-            await this.#init.autoSearch(this.#nco, args)
+            await this.#init.autoSearch(nco, args)
           } else {
-            await this.#nco.searcher.autoSearch(args)
+            await nco.searcher.autoSearch(args)
           }
         }
       } catch (err) {
         logger.error('NCOPatcher.setVideo > autoSearch()', err)
       }
 
-      await this.#nco.state.set('status', 'ready')
+      if (!isStale(currentRunSeq)) {
+        await nco.state.set('status', 'ready')
+      }
     }
 
     let prev: number | null = null
 
-    this.#nco.addEventListener('loadedmetadata', async function () {
+    nco.addEventListener('loadedmetadata', async function () {
       const now = performance.now()
       const isSkip = prev !== null && now - prev < 1000
 
@@ -192,41 +246,66 @@ export class NCOPatcher {
 
       if (isSkip) return
 
+      const currentRunSeq = ++runSeq
+
       await this.clear()
 
-      await loadInfo()
+      if (isStale(currentRunSeq)) return
+
+      await loadInfo(currentRunSeq)
+
+      if (isStale(currentRunSeq)) return
 
       if (await settings.get('autoSearch:manual')) return
 
-      await autoSearch()
+      if (isStale(currentRunSeq)) return
+
+      await this.state.remove('status')
+
+      if (isStale(currentRunSeq)) return
+
+      await autoSearch(currentRunSeq)
     })
 
-    this.#nco.addEventListener('reload', async function () {
+    nco.addEventListener('reload', async function () {
+      const currentRunSeq = ++runSeq
+
       await this.state.remove('status')
       await this.state.remove('slots', { isAutoLoaded: true })
       await this.state.remove('slotDetails', { isAutoLoaded: true })
 
-      await loadInfo()
-      await autoSearch()
+      if (isStale(currentRunSeq)) return
+
+      await loadInfo(currentRunSeq)
+
+      if (isStale(currentRunSeq)) return
+
+      await this.state.remove('status')
+
+      if (isStale(currentRunSeq)) return
+
+      await autoSearch(currentRunSeq)
     })
 
-    const intervalMs = 250
-    let lastTime = performance.now()
+    if (import.meta.env.BROWSER !== 'orion') {
+      const intervalMs = 250
+      let lastTime = performance.now()
 
-    this.#nco.addEventListener('timeupdate', function () {
-      const time = performance.now()
-      const delta = time - lastTime
+      nco.addEventListener('timeupdate', function () {
+        const time = performance.now()
+        const delta = time - lastTime
 
-      if (intervalMs < delta) {
-        lastTime = time - (delta % intervalMs)
+        if (intervalMs < delta) {
+          lastTime = time - (delta % intervalMs)
 
-        sendExtensionMessage('bg:timeupdate', {
-          id: this.id,
-          time: this.renderer.getCurrentTime() * 1000,
-        })
-      }
-    })
+          sendExtensionMessage('bg:timeupdate', {
+            id: this.id,
+            time: this.renderer.getCurrentTime() * 1000,
+          })
+        }
+      })
+    }
 
-    this.#init.appendCanvas(this.#nco.video, this.#nco.canvas)
+    this.#init.appendCanvas(nco.video, nco.canvas)
   }
 }

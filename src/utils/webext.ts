@@ -119,6 +119,13 @@ async function openPopout(
   this: Browser.OpenPopoutThisArg,
   { tabId, ...createData }: Browser.OpenPopoutCreateData
 ): ReturnType<Browser.OpenPopout> {
+  if (
+    import.meta.env.BROWSER === 'orion' ||
+    typeof webext.windows?.create !== 'function'
+  ) {
+    return undefined
+  }
+
   if (tabId == null || tabId === webext.tabs.TAB_ID_NONE) {
     const tab = await webext.getCurrentActiveTab()
 
@@ -141,6 +148,24 @@ if (webext.action) {
   webext.action.path = manifest.action?.default_popup
 
   webext.action.openPopout = openPopout
+}
+
+async function polyfillGetBytesInUse(
+  this: Browser.storage.LocalStorageArea,
+  keys?: string | string[] | null
+) {
+  const values = await this.get(keys ?? null)
+
+  return Object.entries(values).reduce((prev, [key, value]) => {
+    if (value === undefined) return prev
+
+    const { size } = new Blob([
+      key,
+      typeof value === 'string' ? value : JSON.stringify(value),
+    ])
+
+    return prev + size
+  }, 0)
 }
 
 // Chrome
@@ -202,18 +227,7 @@ if (webext.isChrome) {
 // Firefox
 if (webext.isFirefox) {
   // @ts-ignore
-  webext.storage.local.getBytesInUse = async function (keys: string) {
-    const values = await this.get(keys)
-
-    return Object.entries(values).reduce((prev, [key, value]) => {
-      const { size } = new Blob([
-        key,
-        typeof value === 'string' ? value : JSON.stringify(value),
-      ])
-
-      return prev + size
-    }, 0)
-  }
+  webext.storage.local.getBytesInUse = polyfillGetBytesInUse
 
   if ('sidebarAction' in webext) {
     const { sidebarAction } = webext as unknown as browser.Browser
@@ -306,8 +320,37 @@ if (webext.isFirefox) {
 
 // Orion (Chrome / Firefox のビルドから消えるよう、ビルド定数で判定する)
 if (import.meta.env.BROWSER === 'orion') {
+  if (
+    webext.storage?.local &&
+    typeof webext.storage.local.getBytesInUse !== 'function'
+  ) {
+    // @ts-ignore
+    webext.storage.local.getBytesInUse = polyfillGetBytesInUse
+  }
+
+  enum Side {
+    LEFT = 'left',
+    RIGHT = 'right',
+  }
+
+  const noopEvent = {
+    addListener() {},
+    getRules() {},
+    hasListener() {
+      return false
+    },
+    removeRules() {},
+    addRules() {},
+    removeListener() {},
+    hasListeners() {
+      return false
+    },
+  }
+
   // サイドパネルが無いため、呼び出し側が分岐しなくて済むよう何もしない代替を置く
   webext.sidePanel ??= {
+    Side,
+
     path: undefined,
 
     async open() {},
@@ -323,21 +366,162 @@ if (import.meta.env.BROWSER === 'orion') {
     },
 
     async setOptions() {},
+
+    async getPanelBehavior() {
+      return {}
+    },
+
+    async setPanelBehavior() {},
+
+    async getLayout() {
+      return {
+        side: Side.RIGHT,
+      }
+    },
+
+    onOpened: noopEvent,
+
+    onClosed: noopEvent,
   } as Partial<typeof Browser.sidePanel> as typeof Browser.sidePanel
 }
 
 if (import.meta.env.BROWSER === 'orion' && webext.inBackground) {
   const nativeFetch = globalThis.fetch
 
-  globalThis.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
-    const url = input instanceof URL ? input.href : input
-    const headers = init?.headers
-    const normalizedInit =
-      headers && (headers instanceof Headers || Array.isArray(headers))
-        ? { ...init, headers: Object.fromEntries(new Headers(headers)) }
-        : init
+  const normalizeHeaders = (
+    headers?: HeadersInit
+  ): Record<string, string> | undefined => {
+    if (!headers) return undefined
 
-    return nativeFetch.call(globalThis, url, normalizedInit)
+    if (headers instanceof Headers || Array.isArray(headers)) {
+      return Object.fromEntries(new Headers(headers))
+    }
+
+    const result: Record<string, string> = {}
+    for (const [key, value] of Object.entries(headers)) {
+      if (value !== undefined) {
+        result[key.toLowerCase()] = String(value)
+      }
+    }
+    return result
+  }
+
+  globalThis.fetch = async function (
+    input: RequestInfo | URL,
+    init?: RequestInit
+  ) {
+    let url: string
+    let mergedInit: RequestInit | undefined = init
+
+    if (typeof input === 'string') {
+      url = input
+    } else if (
+      input instanceof URL ||
+      (typeof input === 'object' &&
+        input !== null &&
+        'href' in input &&
+        typeof (input as { href: unknown }).href === 'string')
+    ) {
+      url = (input as { href: string }).href
+    } else if (input instanceof Request) {
+      url = input.url
+      const reqHeaders = Object.fromEntries(input.headers)
+      const hasInitHeaders = init?.headers !== undefined
+      const initHeaders = hasInitHeaders
+        ? normalizeHeaders(init.headers)
+        : undefined
+      let body = init?.body
+      if (
+        body === undefined &&
+        input.body != null &&
+        input.method !== 'GET' &&
+        input.method !== 'HEAD'
+      ) {
+        body = await input.clone().text()
+      }
+      mergedInit = {
+        method: input.method,
+        credentials: input.credentials,
+        mode: input.mode,
+        cache: input.cache,
+        redirect: input.redirect,
+        referrer: input.referrer,
+        referrerPolicy: input.referrerPolicy,
+        integrity: input.integrity,
+        signal: input.signal,
+        ...init,
+        ...(body !== undefined ? { body } : {}),
+        headers: hasInitHeaders ? initHeaders : reqHeaders,
+      }
+    } else {
+      url = String(input)
+    }
+
+    const signal = mergedInit?.signal
+    if (signal?.aborted) {
+      throw (
+        signal.reason ??
+        new DOMException('The operation was aborted.', 'AbortError')
+      )
+    }
+
+    let normalizedInit = mergedInit
+    if (mergedInit) {
+      const normalizedHeaders = normalizeHeaders(mergedInit.headers)
+      let normalizedBody = mergedInit.body
+
+      if (normalizedBody instanceof URLSearchParams) {
+        normalizedBody = normalizedBody.toString()
+        const hasContentType =
+          normalizedHeaders && 'content-type' in normalizedHeaders
+        if (!hasContentType) {
+          normalizedInit = {
+            ...mergedInit,
+            body: normalizedBody,
+            headers: {
+              ...normalizedHeaders,
+              'content-type': 'application/x-www-form-urlencoded;charset=UTF-8',
+            },
+          }
+        } else {
+          normalizedInit = {
+            ...mergedInit,
+            body: normalizedBody,
+            ...(normalizedHeaders ? { headers: normalizedHeaders } : {}),
+          }
+        }
+      } else if (normalizedHeaders) {
+        normalizedInit = {
+          ...mergedInit,
+          headers: normalizedHeaders,
+        }
+      }
+    }
+
+    const fetchPromise = nativeFetch.call(globalThis, url, normalizedInit)
+
+    if (!signal) {
+      return fetchPromise
+    }
+
+    let onAbort: (() => void) | undefined
+    const abortPromise = new Promise<never>((_, reject) => {
+      onAbort = () => {
+        reject(
+          signal.reason ??
+            new DOMException('The operation was aborted.', 'AbortError')
+        )
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+    })
+
+    try {
+      return await Promise.race([fetchPromise, abortPromise])
+    } finally {
+      if (onAbort) {
+        signal.removeEventListener('abort', onAbort)
+      }
+    }
   } as typeof fetch
 }
 
