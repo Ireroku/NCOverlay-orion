@@ -127,3 +127,26 @@
 2. **バッチ 2**: `NCOverlay` / `NCORenderer` / `NCOKeyboard` / `NCOPatcher` / `NCOSearcher` / `NCOState`・`background`・`proxy-service` / `messaging` の安定性・リーク修正
 3. **バッチ 3**: Prime Video `fallback.ts` / `index.ts`・全 VOD `MutationObserver` 堅牢化・`vod-niconico` / `vod-nhkOne` / `plugin-*` 修正
 4. **バッチ 4**: Orion UI (`StorageSizes`, `Export/ImportSettingsModal`, `capture.ts`, `SlotItem`, `KbdShortcut`, `SettingsInput`, `popout/open.ts`)・`hooks` (`useStorage`, `useNco`)・`api` エラー耐性・`docs/orion-changes.md` 同期
+
+---
+
+## 修正実施結果（全 4 バッチ完了）
+
+すべてのバッチについて「実装 → サブエージェント 2 体レビュー → 修正 → サブエージェント 2 体再レビュー（LGTM） → 型チェック・Orion ビルド検証 → コミット」を完了しました。
+
+| バッチ | コミット | 主な内容 |
+|---|---|---|
+| **監査メモ** | `63ea175` | 実機ログ解析と 10 領域並列監査の結果・修正計画を記録 |
+| **バッチ 1** | `3c6acb9` | `storage.onChange` を単一ネイティブリスナー＋`Map<key, Set<cb>>` 化し Orion の `removeListener` 権限エラー・ゾンビリスナーを解消、`watch()` 非同期レース修正、`storage/page.ts` と `registerStorageMessage.ts` のリーク修正 |
+| **バッチ 1** | `7e0c314` | Orion で受信者不在の `bg:timeupdate` 4Hz 送信を停止、`NCOPatcher` の世代管理・`dispose` 堅牢化、`webext.ts` の `fetch` / `getBytesInUse` / `sidePanel` / `openPopout` 互換性強化 |
+| **バッチ 2** | `a67f2f7` | `NCOverlay.dispose()` の同期資源先行解放・`#disposed` ガード、`NCORenderer` の旧 Canvas `width = height = 0` 解放・`rAF` 停止制御、`NCOKeyboard` の安全解除・IME ガード、`NCOSearcher` / `NCOState` のバッチ更新・ES2025 回避・既存 ID 除外 |
+| **バッチ 2** | `1a0b3d5` | `background` の Port 監視（タブ生存確認・既知 state キー直接削除）・`contextMenus` / `tabs.onUpdated` の Orion ガード、`setBadge`・`clearTemporaryData`・`migration`・`proxy-service`・`get`・`messaging` の安全性強化 |
+| **バッチ 3** | `3cbf53d` | `page-primeVideo` フォールバック（`fetch` reject 透過、`XHR` `addEventListener('load', ..., { once: true })`、`vodPlaybackUrls` フォールバック、予告編除外、`WeakRef`、再入ガード）および `page-dAnime` / `page-unext` のフック修正 |
+| **バッチ 3** | `d5cfcb4` | 共通可視性判定 `isElementVisible` 導入、全 13 VOD スクリプトの `MutationObserver` `try/finally` 保護・`duration` 有限値正規化、`vod-niconico` / `vod-nhkOne` リーク・汚染修正、`plugin-*` フルスクリーン Proxy 修正 |
+| **バッチ 4** | `84e82be` | `StorageSizes` の `try/catch` + `seq` ガード、`ExportSettingsModal` の `<a download>` フォールバック・キャンセル除外・Blob URL 解放、`ImportSettingsModal` のクリップボード例外処理、`capture.ts` の `tabs.create` フォールバック、`SlotItem` のタッチ環境対応、`SettingsInput` の ES2025 回避・`KbdShortcut` cleanup、`popout/open.ts` ガード、`Directories.tsx` の ref / アンマウント修正 |
+| **バッチ 4** | `4ddc8e2` | `useStorage` / `useNcoState` の `key` 追従・状態リセット・非同期レース・アンマウント保護、`searchNiconico` / `getNiconicoComment` / `getJikkyoKakolog` / `searchSyobocal` / `getNicologComment` のエラー耐性・パラメータ検証強化 |
+
+### 最終検証結果
+
+- 型チェック (`bun --bun x tsc -p tsconfig.json --noEmit --skipLibCheck`): **エラー 0 件**（既存の型エラー 3 件も含めすべて解消）
+- Orion ビルド (`bun --bun x wxt build -b orion .`): **成功**

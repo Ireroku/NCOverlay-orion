@@ -425,7 +425,16 @@ Orion ビルドでは、`index.ts` が `fallback.installNetworkHooks()` を呼�
 ### Orion で残っている懸念（未検証）
 
 - dアニメストアのページ側（`page-dAnime`）は、ページの環境で `fetch(URL)` を呼びます。今回の包み直しは background だけなので、ここは対象外です。
-- `StorageSizes.tsx` は共通処理を通らずに `removeListener` を直接呼びます。ページ側の購読（`src/utils/storage/page.ts`）は登録のたびにリスナーが増えます。
+- ~~`StorageSizes.tsx` は共通処理を通らずに `removeListener` を直接呼びます。ページ側の購読（`src/utils/storage/page.ts`）は登録のたびにリスナーが増えます。~~ → 解消済み（`3c6acb9`・`84e82be` で単一リスナー化および `try/catch`・アンマウント保護を実施。詳細は `docs/orion-audit-notes.md` を参照）。
 - background かどうかの判定は `extension.getBackgroundPage() === window` に頼っています。今回の実機では成り立っていました。
 - Orion iOS 1.5.7 でポップアップが半分の高さのシートになりました。その高さに追従できるかは実機で確認していません。
 - Prime Video の本編の長さが `vodPlaybackUrls` に入ることは、1 作品の 1 話でしか確かめていません。見つからない作品では、これまでどおり広告を含む動画の長さで検索します。
+
+### 安定性・メモリリーク・WebKit/タッチ互換性の追加修正（`3c6acb9` 〜 `4ddc8e2`）
+
+実機ログ解析とコードベース全体の監査に基づき、以下を追加修正しました（詳細は `docs/orion-audit-notes.md` を参照）。
+
+- **Storage / Messaging / WebExt**: `storage.onChange` を単一ネイティブリスナー＋JS 側 `Map<key, Set<cb>>` 化して Orion の `removeListener` 権限エラーとゾンビリスナー蓄積を解消。Orion では受信者不在の `bg:timeupdate` 4Hz 送信を停止し、`webext.ts` の `fetch` / `getBytesInUse` / `sidePanel` / `openPopout` 互換性を強化（`3c6acb9`, `7e0c314`）。
+- **NCOverlay コア / Background / Proxy**: `dispose()` の同期資源先行解放・`#disposed` ガード、旧 Canvas バッキングストア解放（`width = height = 0`）、`rAF` 停止条件強化、`NCOSearcher` / `NCOState` のバッチ更新・ES2025 回避、`background` の Port 監視・`contextMenus` / `tabs.onUpdated` の Orion ガード、Proxy/Messaging の安全性強化（`a67f2f7`, `1a0b3d5`）。
+- **Prime Video / 全 VOD / Plugin**: `page-primeVideo` / `page-dAnime` / `page-unext` の `fetch`・XHR フック修正、全 13 VOD の `MutationObserver` `try/finally` 保護・安全可視性判定（`isElementVisible`）・`duration` 有限値正規化、`vod-niconico` / `vod-nhkOne` / `plugin-*` のリーク・例外修正（`3cbf53d`, `d5cfcb4`）。
+- **Orion UI / Hooks / API**: `ExportSettingsModal` / `ImportSettingsModal` / `capture.ts` / `SlotItem` / `SettingsInput` / `StorageSizes` / `Directories` / `popout/open.ts` の WebKit・タッチ互換性と例外保護、`useStorage` / `useNcoState` の非同期レース対策、各 API クライアントの `try/catch` と検証強化（`84e82be`, `4ddc8e2`）。これにより `tsc` の型エラーも 0 件になりました。
