@@ -32,6 +32,8 @@ function handleStorageChanged(changes: {
 
     if (!equal(current, prev)) {
       for (const entry of [...listeners]) {
+        if (!listeners.has(entry)) continue
+
         try {
           entry.callback(current, prev)
         } catch {}

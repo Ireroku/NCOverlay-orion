@@ -113,12 +113,12 @@ export class NCOPatcher {
     const nco = new NCOverlay(this.#tabId, this.#video, this.#functions)
     this.#nco = nco
 
-    await Promise.all([
+    const initStatePromise = Promise.all([
       nco.state.set('vod', this.#vod),
       nco.state.set('fileDetail', fileDetail),
-    ])
-
-    if (seq !== this.#setVideoSeq || this.#nco !== nco) return
+    ]).catch((err) => {
+      logger.error('NCOPatcher.setVideo > initState', err)
+    })
 
     let runSeq = 0
 
@@ -248,6 +248,10 @@ export class NCOPatcher {
 
       const currentRunSeq = ++runSeq
 
+      await initStatePromise
+
+      if (isStale(currentRunSeq)) return
+
       await this.clear()
 
       if (isStale(currentRunSeq)) return
@@ -269,6 +273,10 @@ export class NCOPatcher {
 
     nco.addEventListener('reload', async function () {
       const currentRunSeq = ++runSeq
+
+      await initStatePromise
+
+      if (isStale(currentRunSeq)) return
 
       await this.state.remove('status')
       await this.state.remove('slots', { isAutoLoaded: true })
@@ -307,5 +315,7 @@ export class NCOPatcher {
     }
 
     this.#init.appendCanvas(nco.video, nco.canvas)
+
+    await initStatePromise
   }
 }

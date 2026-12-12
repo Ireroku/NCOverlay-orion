@@ -237,6 +237,10 @@ export class NCOverlay {
 
     canplay: () => {
       this.renderer.setWaiting(false)
+
+      if (!this.video.paused) {
+        this.renderer.start()
+      }
     },
 
     pause: () => {
