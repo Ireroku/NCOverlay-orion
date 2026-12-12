@@ -27,6 +27,16 @@ export interface DAnimePlaybackInfo {
   data: PartData
 }
 
+function parseXHRJson<T>(xhr: XMLHttpRequest): T | null {
+  if (xhr.responseType === 'json') {
+    return (xhr.response ?? null) as T | null
+  }
+  if (xhr.responseType === '' || xhr.responseType === 'text') {
+    return JSON.parse(xhr.responseText) as T
+  }
+  return null
+}
+
 async function main() {
   if (!(await checkVodEnable(vod))) return
 
@@ -54,13 +64,9 @@ async function main() {
   const $send = XMLHttpRequest.prototype.send
 
   XMLHttpRequest.prototype.send = function (body) {
-    const $onload = this.onload
-
-    this.onload = function (evt) {
+    const onLoadEnd = () => {
       try {
-        if (this.status !== 200) {
-          throw new Error()
-        }
+        if (this.status !== 200 || !this.responseURL) return
 
         const { pathname, searchParams } = convertURL(this.responseURL)
 
@@ -68,17 +74,22 @@ async function main() {
           const id = searchParams.get('partId')
 
           if (id) {
-            const json: PartResponse = JSON.parse(this.responseText)
-            const { data } = json
-
-            playbackInfo = { id, data }
+            const json = parseXHRJson<PartResponse>(this)
+            if (json?.data) {
+              playbackInfo = { id, data: json.data }
+            }
           }
         }
       } catch {}
-
-      return $onload?.apply(this, [evt])
     }
 
-    return $send.apply(this, [body])
+    this.addEventListener('loadend', onLoadEnd, { once: true })
+
+    try {
+      return $send.apply(this, [body])
+    } catch (e) {
+      this.removeEventListener('loadend', onLoadEnd)
+      throw e
+    }
   }
 }

@@ -70,13 +70,13 @@ interface RequestMarker<T> {
 
 // 再生中の動画の要素と src の組
 interface VideoSnapshot {
-  element: HTMLVideoElement
+  element: WeakRef<HTMLVideoElement>
   src: string
 }
 
 // GetVodPlaybackResources の送信の記録
 interface PlaybackRequest {
-  titleId: string | null
+  titleId: string
   // 送信した時点で再生中だった動画
   video: VideoSnapshot | null
 }
@@ -94,9 +94,9 @@ function getPlaybackUrls(json: unknown): PlaybackUrls | null {
         vodPlaybackUrls?: GetVodPlaybackResources['vodPlaylistedPlaybackUrls']
       })
     | null
-  const playbackUrls = (
-    resources?.vodPlaylistedPlaybackUrls ?? resources?.vodPlaybackUrls
-  )?.result?.playbackUrls
+  const playbackUrls =
+    resources?.vodPlaylistedPlaybackUrls?.result?.playbackUrls ??
+    resources?.vodPlaybackUrls?.result?.playbackUrls
   const durationMs: unknown = playbackUrls?.fullTitleDurationMs
 
   return typeof durationMs === 'number' &&
@@ -146,8 +146,13 @@ function getTrickplayKeys(json: unknown): string[] {
 
   return trickplayUrls.flatMap((val) => {
     const url = getRequestURL(val?.trickplayUrl)
+    if (!url) return []
 
-    return url ? [getTrickplayKey(convertURL(url))] : []
+    try {
+      return [getTrickplayKey(convertURL(url))]
+    } catch {
+      return []
+    }
   })
 }
 
@@ -221,7 +226,7 @@ function getPlayingVideo(): HTMLVideoElement | null {
 function getVideoSnapshot(): VideoSnapshot | null {
   const element = getPlayingVideo()
 
-  return element && { element, src: element.src }
+  return element && { element: new WeakRef(element), src: element.src }
 }
 
 function getTrickplayKey({ origin, pathname }: URL): string {
@@ -241,10 +246,14 @@ function getTrickplaySessionKey(
   return JSON.stringify([titleId, trickplayKey, token])
 }
 
-// 長さは null 同士も含めて完全一致で比べる
-// (片方だけ null を同じとみなすと、マージの順序で曖昧さが消えるため)
+// 同一 titleId で長さが矛盾しないか確認する
 function isSameVideo(a: PlaybackResource, b: PlaybackResource): boolean {
-  return a.titleId === b.titleId && a.durationMs === b.durationMs
+  return (
+    a.titleId === b.titleId &&
+    (a.durationMs === b.durationMs ||
+      a.durationMs === null ||
+      b.durationMs === null)
+  )
 }
 
 function mergeResourceEntry(
@@ -260,8 +269,18 @@ function mergeResourceEntry(
     return { ...prev, seq: Math.max(prev.seq, next.seq), ambiguous: true }
   }
 
-  // 古い要求の応答が遅れて届いても上書きしない
-  return next.seq < prev.seq ? prev : next
+  // 同一 titleId で片方が null の場合は非 null の durationMs を引き継ぐ
+  const durationMs =
+    next.seq < prev.seq
+      ? (prev.durationMs ?? next.durationMs)
+      : (next.durationMs ?? prev.durationMs)
+
+  return {
+    titleId: prev.titleId,
+    durationMs,
+    seq: Math.max(prev.seq, next.seq),
+    ambiguous: false,
+  }
 }
 
 function isDurationMatched(
@@ -351,8 +370,19 @@ export function createPlaybackFallback({
 
     // GetVodPlaybackResources
     if (pathname.endsWith('/GetVodPlaybackResources')) {
+      const titleId = searchParams.get('titleId')
+      const videoMaterialType = searchParams.get('videoMaterialType')
+
+      // 予告編や titleId 欠落リクエストでは lastPlaybackRequest を上書きしない
+      if (
+        !titleId ||
+        (videoMaterialType !== null && videoMaterialType !== 'Feature')
+      ) {
+        return () => {}
+      }
+
       const request: PlaybackRequest = {
-        titleId: searchParams.get('titleId'),
+        titleId,
         // 同期 XHR では send の中で load が発火するため、送信の前に取る
         video: getVideoSnapshot(),
       }
@@ -438,31 +468,42 @@ export function createPlaybackFallback({
     } catch {}
   }
 
-  // 最後に送信した send の連番 (onload の包みが重なっても、今回の応答だけを登録するため)
+  // 最後に送信した send の連番 (同一 XHR インスタンスの再利用時に今回の応答だけを登録するため)
   const xhrSendSeqs = new WeakMap<XMLHttpRequest, number>()
+
+  const getXHRJson = (xhr: XMLHttpRequest): unknown => {
+    if (xhr.responseType === 'json') {
+      return xhr.response
+    }
+    if (xhr.responseType === '' || xhr.responseType === 'text') {
+      return JSON.parse(xhr.responseText)
+    }
+    return undefined
+  }
+
+  let installed = false
 
   return {
     installNetworkHooks() {
+      if (installed) return
+      installed = true
       // fetch
       window.fetch = new Proxy(window.fetch, {
-        apply: async (
+        apply: (
           target,
           thisArg,
           argArray: Parameters<typeof window.fetch>
         ) => {
           // 元の fetch の中で再入した要求より前の連番にする
           const seq = ++requestSeq
-          const promise = Reflect.apply(target, thisArg, argArray).catch(
-            () => {}
-          )
-          let response: Response | void = undefined
+          const promise = Reflect.apply(target, thisArg, argArray)
 
           try {
             const [input, init] = argArray
             const url = getRequestURL(input)
 
             if (!url) {
-              throw new Error()
+              return promise
             }
 
             const requestURL = convertURL(url)
@@ -480,22 +521,23 @@ export function createPlaybackFallback({
 
               if (titleId) {
                 if (isStringInput && !playbackUrlsQueue.hit(titleId)) {
-                  response = await promise
+                  return promise.then(async (response) => {
+                    try {
+                      if (!response.ok) return response
 
-                  // 失敗した応答は本文を待たずに返す
-                  if (!response?.ok) {
-                    throw new Error()
-                  }
+                      // 同じ JSON で両方のキューに登録してから応答を返す
+                      const json: unknown = await response.clone().json()
+                      const playbackUrls = getPlaybackUrls(json)
 
-                  // 同じ JSON で両方のキューに登録してから応答を返す
-                  const json: unknown = await response.clone().json()
-                  const playbackUrls = getPlaybackUrls(json)
+                      if (playbackUrls) {
+                        playbackUrlsQueue.add(titleId, playbackUrls)
+                      }
 
-                  if (playbackUrls) {
-                    playbackUrlsQueue.add(titleId, playbackUrls)
-                  }
+                      addPlaybackResources(searchParams, seq, json)
+                    } catch {}
 
-                  addPlaybackResources(searchParams, seq, json)
+                    return response
+                  })
                 } else {
                   readJSONInBackground(promise, (json) => {
                     addPlaybackResources(searchParams, seq, json)
@@ -510,18 +552,19 @@ export function createPlaybackFallback({
                 const entityId = searchParams.get('entityId')
 
                 if (entityId && isStringInput && !catalogQueue.hit(entityId)) {
-                  response = await promise
+                  return promise.then(async (response) => {
+                    try {
+                      if (!response.ok) return response
 
-                  // 失敗した応答は本文を待たずに返す
-                  if (!response?.ok) {
-                    throw new Error()
-                  }
+                      const catalog = getCatalog(await response.clone().json())
 
-                  const catalog = getCatalog(await response.clone().json())
+                      if (catalog) {
+                        catalogQueue.add(entityId, catalog)
+                      }
+                    } catch {}
 
-                  if (catalog) {
-                    catalogQueue.add(entityId, catalog)
-                  }
+                    return response
+                  })
                 } else if (
                   entityId &&
                   !isStringInput &&
@@ -539,7 +582,7 @@ export function createPlaybackFallback({
             }
           } catch {}
 
-          return response ?? promise
+          return promise
         },
       })
 
@@ -584,42 +627,48 @@ export function createPlaybackFallback({
           }
         } catch {}
 
-        const $onload = this.onload
+        const onLoadEnd = () => {
+          let parsedJson: unknown = undefined
+          let hasParsedJson = false
 
-        this.onload = function (evt) {
-          try {
-            if (this.status !== 200) {
-              throw new Error()
+          const readJson = () => {
+            if (!hasParsedJson) {
+              hasParsedJson = true
+              parsedJson = getXHRJson(this)
             }
+            return parsedJson
+          }
 
-            const { pathname, search, searchParams } = convertURL(
-              this.responseURL
-            )
+          try {
+            if (this.status === 200 && this.responseURL) {
+              const { pathname, search, searchParams } = convertURL(
+                this.responseURL
+              )
 
-            // GetVodPlaybackResources
-            if (pathname.endsWith('/GetVodPlaybackResources')) {
-              const titleId = searchParams.get('titleId')
+              // GetVodPlaybackResources
+              if (pathname.endsWith('/GetVodPlaybackResources')) {
+                const titleId = searchParams.get('titleId')
 
-              if (titleId && !playbackUrlsQueue.hit(titleId)) {
-                const json: unknown = JSON.parse(this.responseText)
-                const playbackUrls = getPlaybackUrls(json)
+                if (titleId && !playbackUrlsQueue.hit(titleId)) {
+                  const playbackUrls = getPlaybackUrls(readJson())
 
-                if (playbackUrls) {
-                  playbackUrlsQueue.add(titleId, playbackUrls)
+                  if (playbackUrls) {
+                    playbackUrlsQueue.add(titleId, playbackUrls)
+                  }
                 }
               }
-            }
-            // playerChromeResources
-            else if (pathname.endsWith('/playerChromeResources/v1')) {
-              // catalogMetadataV2
-              if (search.includes('catalogMetadataV2')) {
-                const entityId = searchParams.get('entityId')
+              // playerChromeResources
+              else if (pathname.endsWith('/playerChromeResources/v1')) {
+                // catalogMetadataV2
+                if (search.includes('catalogMetadataV2')) {
+                  const entityId = searchParams.get('entityId')
 
-                if (entityId && !catalogQueue.hit(entityId)) {
-                  const catalog = getCatalog(JSON.parse(this.responseText))
+                  if (entityId && !catalogQueue.hit(entityId)) {
+                    const catalog = getCatalog(readJson())
 
-                  if (catalog) {
-                    catalogQueue.add(entityId, catalog)
+                    if (catalog) {
+                      catalogQueue.add(entityId, catalog)
+                    }
                   }
                 }
               }
@@ -635,28 +684,43 @@ export function createPlaybackFallback({
               requestURL?.pathname.endsWith('/GetVodPlaybackResources')
             ) {
               const { searchParams } = requestURL
-              const responseText = this.responseText
 
-              // 元の onload を遅らせない
-              queueMicrotask(() => {
-                try {
-                  addPlaybackResources(
-                    searchParams,
-                    seq,
-                    JSON.parse(responseText)
-                  )
-                } catch {}
-              })
+              if (hasParsedJson) {
+                const cachedJson = parsedJson
+                queueMicrotask(() => {
+                  try {
+                    addPlaybackResources(searchParams, seq, cachedJson)
+                  } catch {}
+                })
+              } else {
+                const isJsonType = this.responseType === 'json'
+                const jsonSnapshot = isJsonType
+                  ? this.response
+                  : this.responseType === '' || this.responseType === 'text'
+                    ? this.responseText
+                    : undefined
+
+                if (jsonSnapshot !== undefined) {
+                  queueMicrotask(() => {
+                    try {
+                      const json = isJsonType
+                        ? jsonSnapshot
+                        : JSON.parse(jsonSnapshot as string)
+                      addPlaybackResources(searchParams, seq, json)
+                    } catch {}
+                  })
+                }
+              }
             }
           } catch {}
-
-          return $onload?.apply(this, [evt])
         }
+
+        this.addEventListener('loadend', onLoadEnd, { once: true })
 
         const prevSeq = xhrSendSeqs.get(this)
 
         try {
-          // 同期 XHR では send の中で onload が呼ばれるため、先に設定する
+          // 同期 XHR では send の中で loadend が呼ばれるため、先に設定する
           xhrSendSeqs.set(this, seq)
         } catch {}
 
@@ -665,6 +729,8 @@ export function createPlaybackFallback({
         try {
           result = $send.apply(this, [body])
         } catch (e) {
+          this.removeEventListener('loadend', onLoadEnd)
+
           // 送信されなかったので、前の送信の応答を登録できるように戻す
           try {
             if (prevSeq === undefined) {
@@ -748,7 +814,7 @@ export function createPlaybackFallback({
           ([token, entry]) =>
             !entry.ambiguous &&
             isSameVideo(entry, resource) &&
-            (resource.durationMs !== null ||
+            ((resource.durationMs !== null && entry.durationMs !== null) ||
               unknownDurationPairQueue.has(
                 getTrickplaySessionKey(
                   resource.titleId,
@@ -787,7 +853,7 @@ export function createPlaybackFallback({
       if (
         video &&
         prevVideo &&
-        prevVideo.element === video &&
+        prevVideo.element.deref() === video &&
         prevVideo.src === video.src
       ) {
         logger.log('fallback', 'video not switched after playback request')

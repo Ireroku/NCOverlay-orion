@@ -35,11 +35,28 @@ export default defineContentScript({
 const TITLE_EP_CODE_REGEXP =
   /\/play\/(?<titleCode>[^\/]+)\/(?<episodeCode>[^\/]+)/
 
+const TARGET_OPERATIONS = new Set([
+  'cosmo_getTitle',
+  'cosmo_getPlaylistUrl',
+  'cosmo_getPostPlay',
+  'cosmo_getVideoTitleEpisodes',
+  'cosmo_getLibraryTop',
+])
+
 export interface UnextPlaybackInfo {
   titleStage: WebfrontTitleStage
   playlistUrl: WebfrontPlaylistUrl
   nextEpisode?: NextEpisode
   episode?: Episode | EpisodeHistory
+}
+
+function getRequestUrl(input: Parameters<typeof window.fetch>[0]): string | null {
+  if (typeof input === 'string') return input
+  if (input instanceof URL) return input.href
+  if (typeof input === 'object' && input !== null && 'url' in input) {
+    return typeof input.url === 'string' ? input.url : null
+  }
+  return null
 }
 
 async function main() {
@@ -76,129 +93,135 @@ async function main() {
 
   // fetch
   window.fetch = new Proxy(window.fetch, {
-    apply: async (
+    apply: (
       target,
       thisArg,
       argArray: Parameters<typeof window.fetch>
     ) => {
       const promise = Reflect.apply(target, thisArg, argArray)
-      let response: Response | undefined
+
+      const url = getRequestUrl(argArray[0])
+      if (!url) {
+        return promise
+      }
+
+      let operationName: string | null = null
+      let variablesRaw: string | null = null
 
       try {
-        const [input] = argArray
-
-        if (typeof input !== 'string') {
-          throw new Error()
-        }
-
-        const { hostname, searchParams } = convertURL(input)
-
+        const { hostname, searchParams } = convertURL(url)
         if (hostname !== 'cc.unext.jp') {
-          throw new Error()
+          return promise
         }
 
-        const operationName = searchParams.get('operationName')
-        const variables = JSON.parse(searchParams.get('variables') ?? '{}')
-
-        switch (operationName) {
-          case 'cosmo_getTitle': {
-            response = await promise
-
-            const json: GetTitle = await response.clone().json()
-            const {
-              data: { webfront_title_stage },
-            } = json
-
-            const titleCode = webfront_title_stage.id
-            const episodeCode = webfront_title_stage.episode.id
-            const titleEpCode = `${titleCode}/${episodeCode}`
-
-            if (!titleStageQueue.hit(titleEpCode)) {
-              titleStageQueue.add(titleEpCode, webfront_title_stage)
-            }
-
-            break
-          }
-
-          case 'cosmo_getPlaylistUrl': {
-            response = await promise
-
-            const json: GetPlaylistUrl = await response.clone().json()
-            const {
-              data: { webfront_playlistUrl },
-            } = json
-
-            const episodeCode = variables.code as string
-
-            if (!playlistUrlQueue.hit(episodeCode)) {
-              playlistUrlQueue.add(episodeCode, webfront_playlistUrl)
-            }
-
-            break
-          }
-
-          case 'cosmo_getPostPlay': {
-            response = await promise
-
-            const json: GetPostPlay = await response.clone().json()
-            const {
-              data: {
-                webfront_postPlay: { nextEpisode },
-              },
-            } = json
-
-            if (!nextEpisode) break
-
-            const episodeCode = variables.code as string
-
-            if (!nextEpisodeQueue.hit(episodeCode)) {
-              nextEpisodeQueue.add(episodeCode, nextEpisode)
-            }
-
-            break
-          }
-
-          // 作品ページ
-          case 'cosmo_getVideoTitleEpisodes': {
-            response = await promise
-
-            const json: GetVideoTitleEpisodes = await response.clone().json()
-            const {
-              data: {
-                webfront_title_titleEpisodes: { episodes },
-              },
-            } = json
-
-            for (const episode of episodes) {
-              if (!episodeQueue.hit(episode.id)) {
-                episodeQueue.add(episode.id, episode)
-              }
-            }
-
-            break
-          }
-
-          // ライブラリ
-          case 'cosmo_getLibraryTop': {
-            response = await promise
-
-            const json: GetLibraryTop = await response.clone().json()
-            const {
-              data: { episodeHistory },
-            } = json
-
-            for (const history of episodeHistory) {
-              if (!episodeQueue.hit(history.id)) {
-                episodeQueue.add(history.id, history)
-              }
-            }
-
-            break
-          }
+        operationName = searchParams.get('operationName')
+        if (!operationName || !TARGET_OPERATIONS.has(operationName)) {
+          return promise
         }
-      } catch {}
 
-      return response ?? promise
+        variablesRaw = searchParams.get('variables')
+      } catch {
+        return promise
+      }
+
+      return promise.then(async (response) => {
+        try {
+          if (!response.ok) return response
+
+          const variables = JSON.parse(variablesRaw ?? '{}')
+
+          switch (operationName) {
+            case 'cosmo_getTitle': {
+              const json: GetTitle = await response.clone().json()
+              const {
+                data: { webfront_title_stage },
+              } = json
+
+              const titleCode = webfront_title_stage.id
+              const episodeCode = webfront_title_stage.episode.id
+              const titleEpCode = `${titleCode}/${episodeCode}`
+
+              if (!titleStageQueue.hit(titleEpCode)) {
+                titleStageQueue.add(titleEpCode, webfront_title_stage)
+              }
+
+              break
+            }
+
+            case 'cosmo_getPlaylistUrl': {
+              const json: GetPlaylistUrl = await response.clone().json()
+              const {
+                data: { webfront_playlistUrl },
+              } = json
+
+              const episodeCode = variables.code
+              if (typeof episodeCode !== 'string' || !episodeCode) break
+
+              if (!playlistUrlQueue.hit(episodeCode)) {
+                playlistUrlQueue.add(episodeCode, webfront_playlistUrl)
+              }
+
+              break
+            }
+
+            case 'cosmo_getPostPlay': {
+              const json: GetPostPlay = await response.clone().json()
+              const {
+                data: {
+                  webfront_postPlay: { nextEpisode },
+                },
+              } = json
+
+              if (!nextEpisode) break
+
+              const episodeCode = variables.code
+              if (typeof episodeCode !== 'string' || !episodeCode) break
+
+              if (!nextEpisodeQueue.hit(episodeCode)) {
+                nextEpisodeQueue.add(episodeCode, nextEpisode)
+              }
+
+              break
+            }
+
+            // 作品ページ
+            case 'cosmo_getVideoTitleEpisodes': {
+              const json: GetVideoTitleEpisodes = await response.clone().json()
+              const {
+                data: {
+                  webfront_title_titleEpisodes: { episodes },
+                },
+              } = json
+
+              for (const episode of episodes) {
+                if (!episodeQueue.hit(episode.id)) {
+                  episodeQueue.add(episode.id, episode)
+                }
+              }
+
+              break
+            }
+
+            // ライブラリ
+            case 'cosmo_getLibraryTop': {
+              const json: GetLibraryTop = await response.clone().json()
+              const {
+                data: { episodeHistory },
+              } = json
+
+              for (const history of episodeHistory) {
+                if (!episodeQueue.hit(history.id)) {
+                  episodeQueue.add(history.id, history)
+                }
+              }
+
+              break
+            }
+          }
+        } catch {}
+
+        return response
+      })
     },
   })
 }

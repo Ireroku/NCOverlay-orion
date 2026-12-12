@@ -130,19 +130,18 @@ async function main() {
 
   // fetch
   window.fetch = new Proxy(window.fetch, {
-    apply: async (
+    apply: (
       target,
       thisArg,
       argArray: Parameters<typeof window.fetch>
     ) => {
-      const promise = Reflect.apply(target, thisArg, argArray).catch(() => {})
-      let response: Response | void = undefined
+      const promise = Reflect.apply(target, thisArg, argArray)
 
       try {
         const [input] = argArray
 
         if (typeof input !== 'string') {
-          throw new Error()
+          return promise
         }
 
         const { pathname, search, searchParams } = convertURL(input)
@@ -152,16 +151,26 @@ async function main() {
           const titleId = searchParams.get('titleId')
 
           if (titleId && !playbackUrlsQueue.hit(titleId)) {
-            response = await promise
+            return promise.then(async (response) => {
+              try {
+                if (!response.ok) return response
 
-            const json: GetVodPlaybackResources = await response?.clone().json()
-            const {
-              vodPlaylistedPlaybackUrls: {
-                result: { playbackUrls },
-              },
-            } = json
+                const json = (await response.clone().json()) as
+                  | (GetVodPlaybackResources & {
+                      vodPlaybackUrls?: GetVodPlaybackResources['vodPlaylistedPlaybackUrls']
+                    })
+                  | null
+                const playbackUrls =
+                  json?.vodPlaylistedPlaybackUrls?.result?.playbackUrls ??
+                  json?.vodPlaybackUrls?.result?.playbackUrls
 
-            playbackUrlsQueue.add(titleId, playbackUrls)
+                if (playbackUrls) {
+                  playbackUrlsQueue.add(titleId, playbackUrls)
+                }
+              } catch {}
+
+              return response
+            })
           }
         }
         // playerChromeResources
@@ -171,25 +180,28 @@ async function main() {
             const entityId = searchParams.get('entityId')
 
             if (entityId && !catalogQueue.hit(entityId)) {
-              response = await promise
+              return promise.then(async (response) => {
+                try {
+                  if (!response.ok) return response
 
-              const json: PlayerChromeResources = await response?.clone().json()
-              const {
-                resources: {
-                  catalogMetadataV2: { catalog },
-                },
-              } = json
-              if (catalog == null) {
-                throw new Error()
-              }
+                  const json: PlayerChromeResources = await response
+                    .clone()
+                    .json()
+                  const catalog = json?.resources?.catalogMetadataV2?.catalog
 
-              catalogQueue.add(entityId, catalog)
+                  if (catalog != null) {
+                    catalogQueue.add(entityId, catalog)
+                  }
+                } catch {}
+
+                return response
+              })
             }
           }
         }
       } catch {}
 
-      return response ?? promise
+      return promise
     },
   })
 
@@ -197,12 +209,16 @@ async function main() {
   const $send = XMLHttpRequest.prototype.send
 
   XMLHttpRequest.prototype.send = function (body) {
-    const $onload = this.onload
-
-    this.onload = function (evt) {
+    const onLoadEnd = () => {
       try {
-        if (this.status !== 200) {
-          throw new Error()
+        if (this.status !== 200 || !this.responseURL) return
+
+        const readJson = () => {
+          if (this.responseType === 'json') return this.response
+          if (this.responseType === '' || this.responseType === 'text') {
+            return JSON.parse(this.responseText)
+          }
+          return undefined
         }
 
         const { pathname, search, searchParams } = convertURL(this.responseURL)
@@ -212,14 +228,18 @@ async function main() {
           const titleId = searchParams.get('titleId')
 
           if (titleId && !playbackUrlsQueue.hit(titleId)) {
-            const json: GetVodPlaybackResources = JSON.parse(this.responseText)
-            const {
-              vodPlaylistedPlaybackUrls: {
-                result: { playbackUrls },
-              },
-            } = json
+            const json = readJson() as
+              | (GetVodPlaybackResources & {
+                  vodPlaybackUrls?: GetVodPlaybackResources['vodPlaylistedPlaybackUrls']
+                })
+              | undefined
+            const playbackUrls =
+              json?.vodPlaylistedPlaybackUrls?.result?.playbackUrls ??
+              json?.vodPlaybackUrls?.result?.playbackUrls
 
-            playbackUrlsQueue.add(titleId, playbackUrls)
+            if (playbackUrls) {
+              playbackUrlsQueue.add(titleId, playbackUrls)
+            }
           }
         }
         // playerChromeResources
@@ -229,25 +249,25 @@ async function main() {
             const entityId = searchParams.get('entityId')
 
             if (entityId && !catalogQueue.hit(entityId)) {
-              const json: PlayerChromeResources = JSON.parse(this.responseText)
-              const {
-                resources: {
-                  catalogMetadataV2: { catalog },
-                },
-              } = json
-              if (catalog == null) {
-                throw new Error()
-              }
+              const json: PlayerChromeResources = readJson()
+              const catalog = json?.resources?.catalogMetadataV2?.catalog
 
-              catalogQueue.add(entityId, catalog)
+              if (catalog != null) {
+                catalogQueue.add(entityId, catalog)
+              }
             }
           }
         }
       } catch {}
-
-      return $onload?.apply(this, [evt])
     }
 
-    return $send.apply(this, [body])
+    this.addEventListener('loadend', onLoadEnd, { once: true })
+
+    try {
+      return $send.apply(this, [body])
+    } catch (e) {
+      this.removeEventListener('loadend', onLoadEnd)
+      throw e
+    }
   }
 }
