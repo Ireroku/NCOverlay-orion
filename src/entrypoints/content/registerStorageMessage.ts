@@ -5,7 +5,24 @@ import { onStorageMessage, sendStorageMessage } from '@/utils/storage/messaging'
 
 const removeListenerMap = new Map<string, () => void>()
 
+function unregisterById(id: string) {
+  const removeListener = removeListenerMap.get(id)
+  if (!removeListener) return
+
+  removeListenerMap.delete(id)
+  removeListener()
+}
+
 export default function () {
+  window.addEventListener('pagehide', (event) => {
+    if (event.persisted) return
+
+    for (const removeListener of removeListenerMap.values()) {
+      removeListener()
+    }
+    removeListenerMap.clear()
+  })
+
   onStorageMessage('get', ({ data }) => {
     return storage.get(...data)
   })
@@ -37,7 +54,7 @@ export default function () {
   })
 
   onStorageMessage('onChange:unregister', ({ data: id }) => {
-    removeListenerMap.get(id)?.()
+    unregisterById(id)
   })
 
   onStorageMessage('watch:register', ({ data: key }) => {
@@ -55,6 +72,6 @@ export default function () {
   })
 
   onStorageMessage('watch:unregister', ({ data: id }) => {
-    removeListenerMap.get(id)?.()
+    unregisterById(id)
   })
 }

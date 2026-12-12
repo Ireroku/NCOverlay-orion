@@ -9,6 +9,25 @@ import type {
 import { WebExtStorage } from '.'
 import { onStorageMessage, sendStorageMessage } from './messaging'
 
+const onChangeListeners = new Map<
+  string,
+  (newValue: any, oldValue: any) => void
+>()
+
+let isOnChangeMessageRegistered = false
+
+function ensureOnChangeMessage() {
+  if (isOnChangeMessageRegistered) return
+  isOnChangeMessageRegistered = true
+
+  onStorageMessage(
+    'onChange:changed',
+    ({ data: [changedId, newValue, oldValue] }) => {
+      onChangeListeners.get(changedId)?.(newValue, oldValue)
+    }
+  )
+}
+
 export const storage = new WebExtStorage({
   get: (...args: Parameters<StorageGetFunction>) => {
     return sendStorageMessage('get', args) as any
@@ -27,49 +46,62 @@ export const storage = new WebExtStorage({
   },
 
   onChange: (key, callback) => {
-    let unregister = () => {}
+    ensureOnChangeMessage()
 
-    sendStorageMessage('onChange:register', key).then((id) => {
-      unregister = () => {
-        sendStorageMessage('onChange:unregister', id)
-      }
+    let disposed = false
+    let registeredId: string | null = null
 
-      onStorageMessage(
-        'onChange:changed',
-        ({ data: [changedId, ...changedValues] }) => {
-          if (id !== changedId) return
-
-          callback(
-            ...(changedValues as [
-              StorageItems[typeof key],
-              StorageItems[typeof key],
-            ])
-          )
+    sendStorageMessage('onChange:register', key)
+      .then((id) => {
+        if (disposed) {
+          sendStorageMessage('onChange:unregister', id).catch(() => {})
+          return
         }
-      )
-    })
 
-    return () => unregister()
+        registeredId = id
+        onChangeListeners.set(id, (newValue, oldValue) => {
+          callback(
+            newValue as StorageItems[typeof key],
+            oldValue as StorageItems[typeof key]
+          )
+        })
+      })
+      .catch(() => {})
+
+    return () => {
+      disposed = true
+
+      if (registeredId !== null) {
+        const id = registeredId
+        registeredId = null
+        onChangeListeners.delete(id)
+        sendStorageMessage('onChange:unregister', id).catch(() => {})
+      }
+    }
   },
 
-  watch: (key, callback) => {
-    let unregister = () => {}
+  watch(key, callback) {
+    let disposed = false
+    let hasChanged = false
 
-    sendStorageMessage('watch:register', key).then((id) => {
-      unregister = () => {
-        sendStorageMessage('watch:unregister', id)
-      }
+    const removeListener = this.onChange(key, (value) => {
+      if (disposed) return
 
-      onStorageMessage(
-        'watch:changed',
-        ({ data: [changedId, ...changedValues] }) => {
-          if (id !== changedId) return
-
-          callback(...(changedValues as [StorageItems[typeof key]]))
-        }
-      )
+      hasChanged = true
+      callback(value)
     })
 
-    return () => unregister()
+    this.get(key)
+      .then((value) => {
+        if (!disposed && !hasChanged) {
+          callback(value)
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      disposed = true
+      removeListener()
+    }
   },
 })

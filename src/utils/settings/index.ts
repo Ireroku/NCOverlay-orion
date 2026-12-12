@@ -162,17 +162,28 @@ export class WebExtSettings {
   }
 
   readonly watch: SettingsWatch = (key, callback) => {
-    let removeListener = () => {}
+    let disposed = false
+    let hasChanged = false
 
-    this.get(key).then((value) => {
-      callback(value)
+    const removeListener = this.onChange(key, (value) => {
+      if (disposed) return
 
-      removeListener = this.onChange(key, (value) => {
-        callback((value ?? SETTINGS_DEFAULT[key]) as any)
-      })
+      hasChanged = true
+      callback((value ?? SETTINGS_DEFAULT[key]) as any)
     })
 
-    return () => removeListener()
+    this.get(key)
+      .then((value) => {
+        if (!disposed && !hasChanged) {
+          callback(value)
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      disposed = true
+      removeListener()
+    }
   }
 
   readonly import: SettingsImportFunction = async (values) => {

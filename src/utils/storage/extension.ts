@@ -9,6 +9,37 @@ import { WebExtStorage } from '.'
 
 const extensionStorage = webext.storage.local
 
+type AnyChangeCallback = (newValue: any, oldValue: any) => void
+type ListenerEntry = { callback: AnyChangeCallback }
+
+const listenersMap = new Map<StorageKey, Set<ListenerEntry>>()
+let isNativeListenerRegistered = false
+
+function handleStorageChanged(changes: {
+  [key: string]: Browser.storage.StorageChange
+}) {
+  if (!listenersMap.size) return
+
+  for (const key in changes) {
+    const listeners = listenersMap.get(key as StorageKey)
+    if (!listeners?.size) continue
+
+    const change = changes[key]
+    if (!change) continue
+
+    const current: any = change.newValue ?? null
+    const prev: any = change.oldValue ?? null
+
+    if (!equal(current, prev)) {
+      for (const entry of [...listeners]) {
+        try {
+          entry.callback(current, prev)
+        } catch {}
+      }
+    }
+  }
+}
+
 export const storage = new WebExtStorage({
   get: async (...keys: StorageKey[]) => {
     if (!keys.length) {
@@ -19,13 +50,9 @@ export const storage = new WebExtStorage({
 
       return value ?? null
     } else {
-      return Promise.all(
-        keys.map(async (key) => {
-          const value = (await extensionStorage.get(key))[key]
+      const items = await extensionStorage.get(keys as string[])
 
-          return value ?? null
-        })
-      )
+      return keys.map((key) => items[key] ?? null)
     }
   },
 
@@ -59,43 +86,55 @@ export const storage = new WebExtStorage({
   },
 
   onChange(key, callback) {
-    let active = true
-
-    const onChangeCallback: (changes: {
-      [key: string]: Browser.storage.StorageChange
-    }) => void = ({ [key]: change }) => {
-      if (!active || !change) return
-
-      const current: any = change.newValue ?? null
-      const prev: any = change.oldValue ?? null
-
-      if (!equal(current, prev)) {
-        callback(current, prev)
-      }
+    if (!isNativeListenerRegistered) {
+      extensionStorage.onChanged.addListener(handleStorageChanged)
+      isNativeListenerRegistered = true
     }
 
-    extensionStorage.onChanged.addListener(onChangeCallback)
+    let listeners = listenersMap.get(key)
+    if (!listeners) {
+      listeners = new Set()
+      listenersMap.set(key, listeners)
+    }
+
+    const entry: ListenerEntry = {
+      callback: callback as AnyChangeCallback,
+    }
+    listeners.add(entry)
 
     return () => {
-      active = false
+      const currentListeners = listenersMap.get(key)
+      if (!currentListeners) return
 
-      try {
-        extensionStorage.onChanged.removeListener(onChangeCallback)
-      } catch {}
+      currentListeners.delete(entry)
+      if (!currentListeners.size) {
+        listenersMap.delete(key)
+      }
     }
   },
 
   watch(key, callback) {
-    let removeListener = () => {}
+    let disposed = false
+    let hasChanged = false
 
-    this.get(key).then((value) => {
+    const removeListener = this.onChange(key, (value) => {
+      if (disposed) return
+
+      hasChanged = true
       callback(value)
-
-      removeListener = this.onChange(key, (value) => {
-        callback(value)
-      })
     })
 
-    return () => removeListener()
+    this.get(key)
+      .then((value) => {
+        if (!disposed && !hasChanged) {
+          callback(value)
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      disposed = true
+      removeListener()
+    }
   },
 })
