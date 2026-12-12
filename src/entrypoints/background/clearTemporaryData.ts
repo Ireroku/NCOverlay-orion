@@ -7,6 +7,6 @@ export default async function () {
   ) as (keyof typeof values)[]
 
   if (keys.length) {
-    storage.remove(...keys)
+    await storage.remove(...keys)
   }
 }

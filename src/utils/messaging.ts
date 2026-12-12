@@ -30,8 +30,14 @@ function patchSendMessage<ProtocolMap extends Record<string, any>>(
     data: GetDataType<ProtocolMap[T]>,
     tabId?: T extends `content:${string}` ? number : never
   ): Promise<ReturnType<ProtocolMap[T]> | undefined> {
-    if (type.toString().startsWith('content:') && tabId == null) {
+    const isContentMessage = type.toString().startsWith('content:')
+
+    if (isContentMessage && tabId == null) {
       tabId = (await webext.getCurrentActiveTabId()) as any
+
+      if (tabId == null) {
+        return undefined
+      }
     }
 
     try {

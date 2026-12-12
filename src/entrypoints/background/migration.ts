@@ -46,6 +46,8 @@ export default async function () {
   if (version !== _migrate_version) {
     await storage.set('_migrate_version', version)
 
-    webext.runtime.reload()
+    try {
+      webext.runtime.reload?.()
+    } catch {}
   }
 }

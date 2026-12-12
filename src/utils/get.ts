@@ -1,3 +1,5 @@
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 export function get<T extends unknown>(
   target: any,
   paths?: string | string[]
@@ -8,10 +10,14 @@ export function get<T extends unknown>(
     }
 
     for (const p of paths) {
+      if (FORBIDDEN_KEYS.has(p) || target == null) {
+        return undefined
+      }
+
       try {
         target = target[p]
       } catch {
-        break
+        return undefined
       }
     }
   }

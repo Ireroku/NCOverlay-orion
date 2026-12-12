@@ -23,23 +23,23 @@ export async function setBadge({
   const textColor = '#ffffff'
 
   await webext.action
-    .setBadgeBackgroundColor({
+    ?.setBadgeBackgroundColor?.({
       color: bgColor,
       tabId,
     })
-    .catch(() => {})
+    ?.catch(() => {})
 
   await webext.action
-    .setBadgeTextColor({
+    ?.setBadgeTextColor?.({
       color: textColor,
       tabId,
     })
-    .catch(() => {})
+    ?.catch(() => {})
 
   await webext.action
-    .setBadgeText({
+    ?.setBadgeText?.({
       text,
       tabId,
     })
-    .catch(() => {})
+    ?.catch(() => {})
 }

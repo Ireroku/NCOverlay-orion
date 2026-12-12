@@ -17,6 +17,13 @@ type DeepAsync<TService> = TService extends (...args: any[]) => any
 type ProxyService<TService> =
   TService extends DeepAsync<TService> ? TService : DeepAsync<TService>
 
+const IGNORED_KEYS = new Set<string | symbol>([
+  'then',
+  'catch',
+  'finally',
+  'toJSON',
+])
+
 export function createProxy<S extends Service>(
   name: string,
   sendMessage: (
@@ -33,6 +40,10 @@ export function createProxy<S extends Service>(
       get(target, p, receiver) {
         if (p === '__proxy' || typeof p === 'symbol') {
           return Reflect.get(target, p, receiver)
+        }
+
+        if (IGNORED_KEYS.has(p)) {
+          return undefined
         }
 
         return create([...paths, p])
