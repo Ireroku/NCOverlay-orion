@@ -1,6 +1,6 @@
 import type { NCOStateItem, NCOStateItemKey } from '@/ncoverlay/state'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { SLOTS_REFRESH_SETTINGS_KEYS } from '@/constants/settings'
 import { webext } from '@/utils/webext'
@@ -23,34 +23,67 @@ export function useNcoState<K extends NCOStateItemKey>(
   key: K
 ): NCOStateItem<K> | null {
   const [state, setState] = useState<NCOStateItem<K> | null>(null)
+  const prevKeyRef = useRef(key)
 
   useEffect(() => {
-    if (!ncoState) return
+    if (prevKeyRef.current !== key) {
+      prevKeyRef.current = key
+      setState(null)
+    }
 
-    ncoState.get(key).then(setState)
+    const currentNcoState = ncoState
+    if (!currentNcoState) return
+
+    let cancelled = false
+    let seq = 0
 
     const removeListenerCallbacks: (() => void)[] = []
 
+    const onChangeRemoveListener = currentNcoState.onChange(key, (value) => {
+      if (cancelled) return
+
+      seq++
+      setState(value)
+    })
+
     if (key === 'slots') {
       async function ngChangedCallback() {
-        setState(await ncoState!.get(key))
+        const mySeq = ++seq
+
+        try {
+          const value = await currentNcoState!.get(key)
+          if (!cancelled && mySeq === seq) {
+            setState(value)
+          }
+        } catch {}
       }
 
-      for (const key of SLOTS_REFRESH_SETTINGS_KEYS) {
-        removeListenerCallbacks.push(settings.onChange(key, ngChangedCallback))
+      for (const settingKey of SLOTS_REFRESH_SETTINGS_KEYS) {
+        removeListenerCallbacks.push(
+          settings.onChange(settingKey, ngChangedCallback)
+        )
       }
     }
 
-    const onChangeRemoveListener = ncoState.onChange(key, setState)
+    const initSeq = ++seq
+    currentNcoState
+      .get(key)
+      .then((value) => {
+        if (!cancelled && initSeq === seq) {
+          setState(value)
+        }
+      })
+      .catch(() => {})
 
     return () => {
+      cancelled = true
       onChangeRemoveListener()
 
       while (removeListenerCallbacks.length) {
         removeListenerCallbacks.pop()?.()
       }
     }
-  }, [])
+  }, [key])
 
   return state
 }

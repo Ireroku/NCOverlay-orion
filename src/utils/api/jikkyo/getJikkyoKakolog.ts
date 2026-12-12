@@ -23,6 +23,10 @@ export interface GetJikkyoKakologResult {
   kawaiiCount: number
 }
 
+function toUnixSeconds(value: number | Date): number {
+  return value instanceof Date ? Math.floor(value.getTime() / 1000) : value
+}
+
 /**
  * ニコニコ実況 過去ログを取得
  * @param params `"${jkChId}:${starttime}-${endtime}"` | `GetJikkyoKakologParams`
@@ -32,32 +36,50 @@ export async function getJikkyoKakolog(
   params: StateSlotDetailJikkyo['id'] | GetJikkyoKakologParams
 ): Promise<GetJikkyoKakologResult | null> {
   if (typeof params === 'string') {
-    const [jkChId, time] = params.split(':') as [
-      JikkyoChannelId,
-      `${number}-${number}`,
-    ]
-    const [starttime, endtime] = time.split('-') as [`${number}`, `${number}`]
+    const match = /^([^:]+):(\d+)-(\d+)$/.exec(params)
+
+    if (!match) {
+      return null
+    }
 
     params = {
-      jkChId: jkChId as JikkyoChannelId,
-      starttime: Number(starttime),
-      endtime: Number(endtime),
+      jkChId: match[1] as JikkyoChannelId,
+      starttime: Number(match[2]),
+      endtime: Number(match[3]),
     }
   }
 
-  // 過去ログ取得
-  const thread = await ncoApiProxy.jikkyo.kakolog(
-    params.jkChId,
-    {
-      starttime: params.starttime,
-      endtime: params.endtime,
-      format: 'json',
-    },
-    {
-      compatV1Thread: true,
-      userAgent: EXT_USER_AGENT,
-    }
-  )
+  const starttime = toUnixSeconds(params.starttime)
+  const endtime = toUnixSeconds(params.endtime)
+
+  if (
+    !params.jkChId ||
+    !Number.isFinite(starttime) ||
+    !Number.isFinite(endtime) ||
+    endtime <= starttime
+  ) {
+    return null
+  }
+
+  let thread: ThreadsV1.Thread | null = null
+
+  try {
+    // 過去ログ取得
+    thread = await ncoApiProxy.jikkyo.kakolog(
+      params.jkChId,
+      {
+        starttime,
+        endtime,
+        format: 'json',
+      },
+      {
+        compatV1Thread: true,
+        userAgent: EXT_USER_AGENT,
+      }
+    )
+  } catch {
+    return null
+  }
 
   if (!thread) {
     return null

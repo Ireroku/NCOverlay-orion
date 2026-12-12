@@ -12,25 +12,39 @@ import { watchDataToSlotDetail } from './watchDataToSlotDetail'
 const TIMEZONE_SUFFIX_REGEXP = /\[.+\]$/
 
 export async function searchNiconicoByIds(...contentIds: string[]) {
-  const useNiconicoCredentials = await settings.get(
-    'comment:useNiconicoCredentials'
-  )
-
-  const credentials: RequestInit['credentials'] = useNiconicoCredentials
-    ? 'include'
-    : 'omit'
-
-  const data = await Promise.all(
-    contentIds.map((id) => ncoApiProxy.niconico.watch(id, credentials))
-  )
-  const filtered = data.filter((v) => v !== null)
-
-  if (filtered.length) {
-    const total = filtered.length
-    const details = filtered.map((v) => watchDataToSlotDetail(v.data))
-
-    return { total, details }
+  if (!contentIds.length) {
+    return null
   }
+
+  try {
+    const useNiconicoCredentials = await settings.get(
+      'comment:useNiconicoCredentials'
+    )
+
+    const credentials: RequestInit['credentials'] = useNiconicoCredentials
+      ? 'include'
+      : 'omit'
+
+    const settled = await Promise.allSettled(
+      contentIds.map((id) => ncoApiProxy.niconico.watch(id, credentials))
+    )
+    const filtered = settled
+      .filter(
+        (
+          res
+        ): res is PromiseFulfilledResult<
+          NonNullable<Awaited<ReturnType<typeof ncoApiProxy.niconico.watch>>>
+        > => res.status === 'fulfilled' && res.value != null
+      )
+      .map((res) => res.value)
+
+    if (filtered.length) {
+      const total = filtered.length
+      const details = filtered.map((v) => watchDataToSlotDetail(v.data))
+
+      return { total, details }
+    }
+  } catch {}
 
   return null
 }
@@ -82,37 +96,39 @@ export async function searchNiconicoByKeyword(
       : undefined,
   }
 
-  const response = await ncoApiProxy.niconico.snapshotV2({
-    q: keyword,
-    targets: ['title', 'description'],
-    fields: [
-      'contentId',
-      'title',
-      'userId',
-      'channelId',
-      'viewCounter',
-      'lengthSeconds',
-      'thumbnailUrl',
-      'startTime',
-      'commentCounter',
-      'categoryTags',
-      'tags',
-    ],
-    filters,
-    _sort: options?.sort ?? '-startTime',
-    _offset: offset,
-    _limit: limit,
-    _context: EXT_USER_AGENT,
-  })
+  try {
+    const response = await ncoApiProxy.niconico.snapshotV2({
+      q: keyword,
+      targets: ['title', 'description'],
+      fields: [
+        'contentId',
+        'title',
+        'userId',
+        'channelId',
+        'viewCounter',
+        'lengthSeconds',
+        'thumbnailUrl',
+        'startTime',
+        'commentCounter',
+        'categoryTags',
+        'tags',
+      ],
+      filters,
+      _sort: options?.sort ?? '-startTime',
+      _offset: offset,
+      _limit: limit,
+      _context: EXT_USER_AGENT,
+    })
 
-  if (response) {
-    const { meta, data } = response
+    if (response) {
+      const { meta, data } = response
 
-    const total = Math.ceil(meta.totalCount / limit)
-    const details = data.map((v) => snapshotV2DataToSlotDetail(v))
+      const total = Math.ceil(meta.totalCount / limit)
+      const details = data.map((v) => snapshotV2DataToSlotDetail(v))
 
-    return { total, details }
-  }
+      return { total, details }
+    }
+  } catch {}
 
   return null
 }

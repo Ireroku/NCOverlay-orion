@@ -17,31 +17,35 @@ export interface GetNicologCommentResult {
 export async function getNicologComment(
   path: string
 ): Promise<GetNicologCommentResult | null> {
-  const detail = await ncoApiProxy.nicolog.get({ path })
+  try {
+    const detail = await ncoApiProxy.nicolog.get({ path })
 
-  if (!detail) {
-    return null
-  }
+    if (!detail) {
+      return null
+    }
 
-  const threads = await ncoApiProxy.nicolog.file(detail, {
-    compatV1Thread: true,
-  })
-
-  if (!threads) {
-    return null
-  }
-
-  const commentCount = threads.reduce(
-    (prev, current) => prev + current.comments.length,
-    0
-  )
-  const kawaiiCount = threads
-    .map((thread) => {
-      return thread.comments.filter((cmt) => {
-        return KAWAII_REGEXP.test(cmt.body)
-      }).length
+    const threads = await ncoApiProxy.nicolog.file(detail, {
+      compatV1Thread: true,
     })
-    .reduce((prev, current) => prev + current, 0)
 
-  return { detail, threads, commentCount, kawaiiCount }
+    if (!threads) {
+      return null
+    }
+
+    const commentCount = threads.reduce(
+      (prev, current) => prev + current.comments.length,
+      0
+    )
+    const kawaiiCount = threads
+      .map((thread) => {
+        return thread.comments.filter((cmt) => {
+          return KAWAII_REGEXP.test(cmt.body)
+        }).length
+      })
+      .reduce((prev, current) => prev + current, 0)
+
+    return { detail, threads, commentCount, kawaiiCount }
+  } catch {
+    return null
+  }
 }

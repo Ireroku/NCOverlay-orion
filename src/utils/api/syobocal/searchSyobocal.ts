@@ -8,13 +8,19 @@ import { ncoApiProxy } from '@/proxy/nco-utils/api/extension'
 export async function searchSyobocalByIds(
   ...tids: string[]
 ): Promise<SyoboCalTitleMedium[] | null> {
-  const response = await ncoApiProxy.syobocal.json(['TitleMedium'], {
-    TID: tids,
-  })
-
-  if (response) {
-    return Object.values(response.Titles)
+  if (!tids.length) {
+    return null
   }
+
+  try {
+    const response = await ncoApiProxy.syobocal.json(['TitleMedium'], {
+      TID: tids,
+    })
+
+    if (response?.Titles) {
+      return Object.values(response.Titles)
+    }
+  } catch {}
 
   return null
 }
@@ -24,14 +30,16 @@ export async function searchSyobocalByKeyword(
 ): Promise<SyoboCalTitleSearch[] | null> {
   const limit = 20
 
-  const response = await ncoApiProxy.syobocal.json(['TitleSearch'], {
-    Search: keyword,
-    Limit: limit,
-  })
+  try {
+    const response = await ncoApiProxy.syobocal.json(['TitleSearch'], {
+      Search: keyword,
+      Limit: limit,
+    })
 
-  if (response) {
-    return Object.values(response.Titles)
-  }
+    if (response?.Titles) {
+      return Object.values(response.Titles)
+    }
+  } catch {}
 
   return null
 }

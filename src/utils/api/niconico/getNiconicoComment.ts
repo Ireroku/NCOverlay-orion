@@ -30,13 +30,18 @@ export async function getNiconicoComment(
   const amount = 1
 
   // 動画情報取得
-  const watchResponse =
-    typeof query === 'string'
-      ? await ncoApiProxy.niconico.watch(
-          query,
-          useNiconicoCredentials ? 'include' : 'omit'
-        )
-      : query
+  let watchResponse: WatchResponse | null = null
+  try {
+    watchResponse =
+      typeof query === 'string'
+        ? await ncoApiProxy.niconico.watch(
+            query,
+            useNiconicoCredentials ? 'include' : 'omit'
+          )
+        : query
+  } catch {
+    return null
+  }
 
   if (!watchResponse) {
     return null
@@ -50,85 +55,91 @@ export async function getNiconicoComment(
   // コメント取得
   let threadsData: ThreadsV1.Data | null
 
-  // 複数回取得
-  if (useNiconicoCredentials && 1 < amount) {
-    const additionals = {
-      when: when || Math.floor(Date.now() / 1000),
-      res_from: -1000,
-    }
-
-    const baseThreadsData = await ncoApiProxy.niconico.threads(
-      watchResponse,
-      additionals
-    )
-    const baseMainThread = baseThreadsData?.threads
-      .filter((v) => v.fork === 'main')
-      .reduce((prev, current) => {
-        return prev.commentCount < current.commentCount ? current : prev
-      })
-
-    // コメントがない or 少ない
-    if (!baseMainThread?.comments[0] || baseMainThread.comments[0].no < 5) {
-      threadsData = baseThreadsData
-    }
-    // コメントがある
-    else {
-      // baseMainThreadのみを取得するためにNvCommentのtargetsをフィルター
-      switch (type) {
-        case 'v3':
-        case 'v4': {
-          rawData.comment.nvComment.params.targets =
-            rawData.comment.nvComment.params.targets.filter((val) => {
-              return (
-                val.fork === baseMainThread.fork && val.id === baseMainThread.id
-              )
-            })
-
-          break
-        }
+  try {
+    // 複数回取得
+    if (useNiconicoCredentials && 1 < amount) {
+      const additionals = {
+        when: when || Math.floor(Date.now() / 1000),
+        res_from: -1000,
       }
 
-      additionals.when = Math.floor(
-        new Date(baseMainThread.comments[0].postedAt).getTime() / 1000
+      const baseThreadsData = await ncoApiProxy.niconico.threads(
+        watchResponse,
+        additionals
       )
+      const baseMainThread = baseThreadsData?.threads
+        .filter((v) => v.fork === 'main')
+        .reduce<ThreadsV1.Thread | undefined>((prev, current) => {
+          if (!prev) return current
+          return prev.commentCount < current.commentCount ? current : prev
+        }, undefined)
 
-      // 複数回
-      let count = amount - 1
+      // コメントがない or 少ない
+      if (!baseMainThread?.comments[0] || baseMainThread.comments[0].no < 5) {
+        threadsData = baseThreadsData
+      }
+      // コメントがある
+      else {
+        // baseMainThreadのみを取得するためにNvCommentのtargetsをフィルター
+        switch (type) {
+          case 'v3':
+          case 'v4': {
+            rawData.comment.nvComment.params.targets =
+              rawData.comment.nvComment.params.targets.filter((val) => {
+                return (
+                  val.fork === baseMainThread.fork &&
+                  val.id === baseMainThread.id
+                )
+              })
 
-      while (0 < count--) {
-        const threadsData = await ncoApiProxy.niconico.threads(
-          watchResponse,
-          additionals
-        )
-        const mainThread = threadsData?.threads.find((val) => {
-          return (
-            val.fork === baseMainThread.fork && val.id === baseMainThread.id
-          )
-        })
-
-        if (!mainThread?.comments[0]) break
-
-        baseMainThread.comments.push(...mainThread.comments)
-
-        if (mainThread.comments[0].no < 5) break
+            break
+          }
+        }
 
         additionals.when = Math.floor(
-          new Date(mainThread.comments[0].postedAt).getTime() / 1000
+          new Date(baseMainThread.comments[0].postedAt).getTime() / 1000
         )
 
-        await sleep(1000)
+        // 複数回
+        let count = amount - 1
+
+        while (0 < count--) {
+          const threadsData = await ncoApiProxy.niconico.threads(
+            watchResponse,
+            additionals
+          )
+          const mainThread = threadsData?.threads.find((val) => {
+            return (
+              val.fork === baseMainThread.fork && val.id === baseMainThread.id
+            )
+          })
+
+          if (!mainThread?.comments[0]) break
+
+          baseMainThread.comments.push(...mainThread.comments)
+
+          if (mainThread.comments[0].no < 5) break
+
+          additionals.when = Math.floor(
+            new Date(mainThread.comments[0].postedAt).getTime() / 1000
+          )
+
+          await sleep(1000)
+        }
+
+        baseMainThread.comments.sort((a, b) => a.no - b.no)
+
+        threadsData = baseThreadsData
       }
-
-      baseMainThread.comments.sort((a, b) => a.no - b.no)
-
-      threadsData = baseThreadsData
     }
-  }
-  // 1回
-  else {
-    threadsData = await ncoApiProxy.niconico.threads(watchResponse, {
-      when,
-    })
+    // 1回
+    else {
+      threadsData = await ncoApiProxy.niconico.threads(watchResponse, {
+        when,
+      })
+    }
+  } catch {
+    return null
   }
 
   if (!threadsData) {
