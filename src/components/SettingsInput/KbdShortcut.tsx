@@ -140,9 +140,22 @@ export function Input(props: Omit<Props, 'inputType'>) {
   }
 
   useEffect(() => {
-    initConditional(props.disable, setIsDisabled)
+    let cancelled = false
+    const cleanup = initConditional(props.disable, setIsDisabled)
 
-    webext.runtime.getPlatformInfo().then((v) => setOs(v.os))
+    webext.runtime
+      .getPlatformInfo()
+      .then((v) => {
+        if (!cancelled) {
+          setOs(v.os)
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+      cleanup?.()
+    }
   }, [])
 
   return (

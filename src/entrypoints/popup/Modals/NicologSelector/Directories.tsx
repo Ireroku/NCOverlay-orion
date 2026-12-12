@@ -29,7 +29,7 @@ export function Directories({
   const directoryItems = directories.map((directory, idx) => ({
     directory,
     refCallbackFunction: (element: HTMLElement | null) => {
-      if (element && !directoryItemRefs.current[idx]) {
+      if (element) {
         directoryItemRefs.current[idx] = element
       } else {
         delete directoryItemRefs.current[idx]
@@ -38,48 +38,67 @@ export function Directories({
   }))
 
   useEffect(() => {
+    let cancelled = false
+    let scrollTimerId: ReturnType<typeof setTimeout> | undefined
+
     setIsLoading(true)
 
     ncoApiProxy.nicolog
       .list({ path: NICO_LIVE_ANIME_ROOT })
       .then((list) => {
+        if (cancelled) return
+
         const directories = list?.content.filter((v) => v.is_dir)
         // .sort((a, b) => b.created - a.created)
 
         setDirectories(directories ?? [])
 
         // 視聴中の作品タイトルを選択
-        ncoState?.get('info').then((info) => {
-          if (!info || typeof info.input === 'string' || !info.input?.title) {
-            return
-          }
+        ncoState
+          ?.get('info')
+          .then((info) => {
+            if (
+              cancelled ||
+              !info ||
+              typeof info.input === 'string' ||
+              !info.input?.title
+            ) {
+              return
+            }
 
-          const base = parse(`${info.input.titleStripped} #0`)
-          const idx =
-            directories?.findIndex((v) => compare(base, `${v.name} #0`)) ?? -1
+            const base = parse(`${info.input.titleStripped} #0`)
+            const idx =
+              directories?.findIndex((v) => compare(base, `${v.name} #0`)) ?? -1
 
-          if (idx !== -1) {
-            const directory = directories![idx]!
-            const element = directoryItemRefs.current[idx]!
+            if (idx !== -1) {
+              const directory = directories![idx]!
 
-            setDirectoryName(directory.name)
+              setDirectoryName(directory.name)
 
-            setTimeout(
-              (elm) => {
-                elm.scrollIntoView({
+              scrollTimerId = setTimeout(() => {
+                if (cancelled) return
+
+                directoryItemRefs.current[idx]?.scrollIntoView({
                   behavior: 'instant',
                   block: 'start',
                 })
-              },
-              0,
-              element
-            )
-          }
-        })
+              }, 0)
+            }
+          })
+          .catch(() => {})
       })
-      .finally(() => setIsLoading(false))
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
+      })
 
     return () => {
+      cancelled = true
+      if (scrollTimerId !== undefined) {
+        clearTimeout(scrollTimerId)
+      }
       setIsLoading(false)
       setDirectories([])
       setDirectoryName(null)

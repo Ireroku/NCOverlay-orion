@@ -10,9 +10,17 @@ export type OpenAction =
   | 'select-comment-file'
 
 export async function shouldOpenPopout() {
-  const { os } = await webext.runtime.getPlatformInfo()
+  if (!webext.isFirefox) {
+    return false
+  }
 
-  return webext.isFirefox && os !== 'android'
+  try {
+    const { os } = await webext.runtime.getPlatformInfo()
+
+    return os !== 'android'
+  } catch {
+    return false
+  }
 }
 
 export async function openPopout(

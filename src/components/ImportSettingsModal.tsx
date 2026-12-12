@@ -1,7 +1,7 @@
 import type { ModalProps } from '@/components/Modal'
 
 import { useRef, useState } from 'react'
-import { Button, Textarea } from '@heroui/react'
+import { Button, Textarea, addToast } from '@heroui/react'
 import {
   ChevronRightIcon,
   ClipboardPasteIcon,
@@ -30,9 +30,16 @@ export function ImportSettingsModal(props: ImportSettingsModalProps) {
   }
 
   async function onPaste() {
-    const text = await navigator.clipboard.readText()
+    try {
+      const text = await navigator.clipboard.readText()
 
-    setText(text)
+      setText(text)
+    } catch {
+      addToast({
+        color: 'danger',
+        title: 'クリップボードの読み取りに失敗しました',
+      })
+    }
   }
 
   async function onChange({ target }: React.ChangeEvent<HTMLInputElement>) {

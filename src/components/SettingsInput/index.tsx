@@ -70,9 +70,9 @@ export function initConditional(
         conditionMap.set(key, val === value)
 
         if (operator === 'and') {
-          setIsDisabled(conditionMap.values().every((v) => v))
+          setIsDisabled([...conditionMap.values()].every((v) => v))
         } else {
-          setIsDisabled(conditionMap.values().some((v) => v))
+          setIsDisabled([...conditionMap.values()].some((v) => v))
         }
       })
     })

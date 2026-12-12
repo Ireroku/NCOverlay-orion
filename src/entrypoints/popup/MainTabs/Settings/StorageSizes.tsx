@@ -11,9 +11,22 @@ export function StorageSizes() {
   const [settingsBytes, setSettingsBytes] = useState<number>(0)
 
   useEffect(() => {
+    let active = true
+    let seq = 0
+
     function updateStorageSizes() {
-      storage.getBytesInUse().then(setStorageBytes)
-      settings.getBytesInUse().then(setSettingsBytes)
+      if (!active) return
+
+      const mySeq = ++seq
+
+      Promise.all([storage.getBytesInUse(), settings.getBytesInUse()])
+        .then(([total, settingsSize]) => {
+          if (!active || mySeq !== seq) return
+
+          setStorageBytes(total)
+          setSettingsBytes(settingsSize)
+        })
+        .catch(() => {})
     }
 
     updateStorageSizes()
@@ -21,7 +34,11 @@ export function StorageSizes() {
     webext.storage.local.onChanged.addListener(updateStorageSizes)
 
     return () => {
-      webext.storage.local.onChanged.removeListener(updateStorageSizes)
+      active = false
+
+      try {
+        webext.storage.local.onChanged.removeListener(updateStorageSizes)
+      } catch {}
     }
   }, [])
 
@@ -36,7 +53,7 @@ export function StorageSizes() {
       <Divider className="h-4" orientation="vertical" />
 
       <span className="text-tiny">
-        その他: {filesize(storageBytes - settingsBytes)}
+        その他: {filesize(Math.max(0, storageBytes - settingsBytes))}
       </span>
     </div>
   )

@@ -32,13 +32,32 @@ export async function capture(): Promise<
 
           break
 
-        default:
-          await webext.windows.create({
-            type: 'popup',
-            width: 1280,
-            height: 960,
-            url: URL.createObjectURL(blob),
-          })
+        default: {
+          const url = URL.createObjectURL(blob)
+
+          try {
+            if (
+              import.meta.env.BROWSER === 'orion' ||
+              typeof webext.windows?.create !== 'function'
+            ) {
+              await webext.tabs.create({ url })
+            } else {
+              try {
+                await webext.windows.create({
+                  type: 'popup',
+                  width: 1280,
+                  height: 960,
+                  url,
+                })
+              } catch {
+                await webext.tabs.create({ url })
+              }
+            }
+          } catch (err) {
+            URL.revokeObjectURL(url)
+            throw err
+          }
+        }
       }
 
       return method

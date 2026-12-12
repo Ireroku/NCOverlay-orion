@@ -11,13 +11,17 @@ export function AddButton({ onPress }: AddButtonProps) {
       className={cn(
         'absolute inset-px z-10',
         'flex items-center justify-center',
-        'bg-background/50 backdrop-blur-xs',
+        '[@media(hover:hover)]:bg-background/50 [@media(hover:hover)]:backdrop-blur-xs',
         'rounded-lg',
         'cursor-pointer',
-        'opacity-0 hover:opacity-100',
+        '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:hover:opacity-100',
         'transition-opacity'
       )}
-      onClick={onPress}
+      onClick={(evt) => {
+        if (evt.target === evt.currentTarget) {
+          onPress()
+        }
+      }}
     >
       <Button
         size="sm"

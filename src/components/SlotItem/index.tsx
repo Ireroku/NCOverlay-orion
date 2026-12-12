@@ -211,7 +211,7 @@ export function SlotItem({
         {/* 情報 (右) */}
         <div
           className={cn(
-            'flex size-full flex-col gap-0.5',
+            'flex size-full min-w-0 flex-col gap-0.5',
             (detail.hidden || detail.skip) && 'opacity-50',
             isStackable &&
               '@max-sm:order-last @max-sm:h-auto @max-sm:basis-full'

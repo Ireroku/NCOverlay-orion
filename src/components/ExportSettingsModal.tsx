@@ -52,14 +52,48 @@ export function ExportSettingsModal(props: ExportSettingsModalProps) {
     )
 
     const filename = `${name}_settings_${version}.json`
+    let usedAnchorFallback = false
 
-    await webext.downloads.download({
-      url,
-      filename,
-      saveAs: true,
-    })
+    const downloadWithAnchor = () => {
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = filename
+      document.body.appendChild(anchor)
 
-    URL.revokeObjectURL(url)
+      try {
+        anchor.click()
+      } finally {
+        anchor.remove()
+      }
+
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      usedAnchorFallback = true
+    }
+
+    try {
+      if (
+        import.meta.env.BROWSER === 'orion' ||
+        typeof webext.downloads?.download !== 'function'
+      ) {
+        downloadWithAnchor()
+      } else {
+        try {
+          await webext.downloads.download({
+            url,
+            filename,
+            saveAs: true,
+          })
+        } catch (err) {
+          if (!String(err).toLowerCase().includes('cancel')) {
+            downloadWithAnchor()
+          }
+        }
+      }
+    } finally {
+      if (!usedAnchorFallback) {
+        URL.revokeObjectURL(url)
+      }
+    }
   }
 
   async function onOpen() {
