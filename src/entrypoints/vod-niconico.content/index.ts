@@ -4,6 +4,7 @@ import { defineContentScript } from '#imports'
 
 import { MATCHES } from '@/constants/matches'
 import { logger } from '@/utils/logger'
+import { isElementVisible } from '@/utils/dom/isElementVisible'
 import { getNiconicoComment } from '@/utils/api/niconico/getNiconicoComment'
 import { watchDataToSlotDetail } from '@/utils/api/niconico/watchDataToSlotDetail'
 import { checkVodEnable } from '@/utils/extension/checkVodEnable'
@@ -36,12 +37,8 @@ async function main() {
       onChangeRemoveListener?.()
       onChangeRemoveListener = nco.state.onChange(
         'slotDetails',
-        (newDetail, oldDetail) => {
-          if (!oldDetail?.length && newDetail?.length) {
-            wrapper?.classList.add('NCOverlay')
-          } else if (oldDetail?.length && !newDetail?.length) {
-            wrapper?.classList.remove('NCOverlay')
-          }
+        (newDetail) => {
+          wrapper?.classList.toggle('NCOverlay', Boolean(newDetail?.length))
         }
       )
 
@@ -114,23 +111,30 @@ async function main() {
   const obs = new MutationObserver(async () => {
     obs.disconnect()
 
-    if (patcher.nco) {
-      if (!patcher.nco.video.checkVisibility()) {
-        await patcher.dispose()
-      }
-    } else {
-      if (location.pathname.startsWith('/watch/')) {
-        const video = document.body.querySelector<HTMLVideoElement>(
-          'div[data-name="content"] > video[data-name="video-content"][src]'
-        )
+    try {
+      if (patcher.nco) {
+        if (!isElementVisible(patcher.nco.video)) {
+          onChangeRemoveListener?.()
+          onChangeRemoveListener = null
 
-        if (video) {
-          await patcher.setVideo(video)
+          await patcher.dispose()
         }
       }
-    }
 
-    obs.observe(document.body, obs_config)
+      if (!patcher.nco) {
+        if (location.pathname.startsWith('/watch/')) {
+          const video = document.body.querySelector<HTMLVideoElement>(
+            'div[data-name="content"] > video[data-name="video-content"][src]'
+          )
+
+          if (video && isElementVisible(video)) {
+            await patcher.setVideo(video)
+          }
+        }
+      }
+    } finally {
+      obs.observe(document.body, obs_config)
+    }
   })
 
   obs.observe(document.body, obs_config)

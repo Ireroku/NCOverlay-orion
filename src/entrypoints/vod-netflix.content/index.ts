@@ -9,6 +9,7 @@ import { parse } from '@midra/nco-utils/parse'
 
 import { MATCHES } from '@/constants/matches'
 import { logger } from '@/utils/logger'
+import { isElementVisible } from '@/utils/dom/isElementVisible'
 import { checkVodEnable } from '@/utils/extension/checkVodEnable'
 import { ncoApiProxy } from '@/proxy/nco-utils/api/extension'
 import { NCOPatcher } from '@/ncoverlay/patcher'
@@ -87,8 +88,11 @@ async function main() {
       const episodeTitle =
         [episodeText, subtitle].filter(Boolean).join(' ').trim() || null
 
-      const duration =
-        (episode?.runtime ?? metadata.runtime ?? nco.video.duration) - 10
+      const rawDuration =
+        episode?.runtime ?? metadata.runtime ?? nco.video.duration
+      const duration = Number.isFinite(rawDuration)
+        ? Math.max(0, rawDuration - 10)
+        : 0
 
       logger.log('workTitle', workTitle)
       logger.log('episodeTitle', episodeTitle)
@@ -113,23 +117,27 @@ async function main() {
   const obs = new MutationObserver(async () => {
     obs.disconnect()
 
-    if (patcher.nco) {
-      if (!patcher.nco.video.checkVisibility()) {
-        await patcher.dispose()
-      }
-    } else {
-      if (location.pathname.startsWith('/watch/')) {
-        const video = document.body.querySelector<HTMLVideoElement>(
-          'div[data-uia="video-canvas"] video[src]'
-        )
-
-        if (video) {
-          await patcher.setVideo(video)
+    try {
+      if (patcher.nco) {
+        if (!isElementVisible(patcher.nco.video)) {
+          await patcher.dispose()
         }
       }
-    }
 
-    obs.observe(document.body, obs_config)
+      if (!patcher.nco) {
+        if (location.pathname.startsWith('/watch/')) {
+          const video = document.body.querySelector<HTMLVideoElement>(
+            'div[data-uia="video-canvas"] video[src]'
+          )
+
+          if (video && isElementVisible(video)) {
+            await patcher.setVideo(video)
+          }
+        }
+      }
+    } finally {
+      obs.observe(document.body, obs_config)
+    }
   })
 
   obs.observe(document.body, obs_config)

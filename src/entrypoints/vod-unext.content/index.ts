@@ -21,6 +21,7 @@ import { normalizeAll } from '@midra/nco-utils/parse/libs/normalize'
 
 import { MATCHES } from '@/constants/matches'
 import { logger } from '@/utils/logger'
+import { isElementVisible } from '@/utils/dom/isElementVisible'
 import {
   EP_SHORT_REGEXP,
   cleanTitle,
@@ -75,7 +76,7 @@ async function main() {
         return null
       }
 
-      const duration = nco.video.duration
+      const duration = Number.isFinite(nco.video.duration) ? nco.video.duration : 0
 
       let chapters: VideoChapter[] = []
 
@@ -404,23 +405,27 @@ async function main() {
   const obs = new MutationObserver(async () => {
     obs.disconnect()
 
-    if (patcher.nco) {
-      if (!patcher.nco.video.checkVisibility()) {
-        await patcher.dispose()
-      }
-    } else {
-      if (location.pathname.startsWith('/play/')) {
-        const video = document.body.querySelector<HTMLVideoElement>(
-          ':is(#videoTagWrapper, div[data-ucn="fullscreenContextWrapper"]) video:is([src], :has(source[src]))'
-        )
-
-        if (video) {
-          await patcher.setVideo(video)
+    try {
+      if (patcher.nco) {
+        if (!isElementVisible(patcher.nco.video)) {
+          await patcher.dispose()
         }
       }
-    }
 
-    obs.observe(document.body, obs_config)
+      if (!patcher.nco) {
+        if (location.pathname.startsWith('/play/')) {
+          const video = document.body.querySelector<HTMLVideoElement>(
+            ':is(#videoTagWrapper, div[data-ucn="fullscreenContextWrapper"]) video:is([src], :has(source[src]))'
+          )
+
+          if (video && isElementVisible(video)) {
+            await patcher.setVideo(video)
+          }
+        }
+      }
+    } finally {
+      obs.observe(document.body, obs_config)
+    }
   })
 
   obs.observe(document.body, obs_config)

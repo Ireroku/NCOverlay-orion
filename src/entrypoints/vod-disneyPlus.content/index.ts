@@ -4,6 +4,7 @@ import { defineContentScript } from '#imports'
 
 import { MATCHES } from '@/constants/matches'
 import { logger } from '@/utils/logger'
+import { isElementVisible } from '@/utils/dom/isElementVisible'
 import { sleep } from '@/utils/sleep'
 import { checkVodEnable } from '@/utils/extension/checkVodEnable'
 import { NCOPatcher } from '@/ncoverlay/patcher'
@@ -123,25 +124,29 @@ async function main() {
   const obs = new MutationObserver(async () => {
     obs.disconnect()
 
-    if (patcher.nco) {
-      if (!patcher.nco.video.checkVisibility()) {
-        progressBarThumbElem = null
+    try {
+      if (patcher.nco) {
+        if (!isElementVisible(patcher.nco.video)) {
+          progressBarThumbElem = null
 
-        await patcher.dispose()
-      }
-    } else {
-      if (location.pathname.startsWith('/ja-jp/play/')) {
-        const video = document.body.querySelector<HTMLVideoElement>(
-          '.media-element-container > video[src]'
-        )
-
-        if (video) {
-          await patcher.setVideo(video)
+          await patcher.dispose()
         }
       }
-    }
 
-    obs.observe(document.body, obs_config)
+      if (!patcher.nco) {
+        if (location.pathname.startsWith('/ja-jp/play/')) {
+          const video = document.body.querySelector<HTMLVideoElement>(
+            '.media-element-container > video[src]'
+          )
+
+          if (video && isElementVisible(video)) {
+            await patcher.setVideo(video)
+          }
+        }
+      }
+    } finally {
+      obs.observe(document.body, obs_config)
+    }
   })
 
   obs.observe(document.body, obs_config)

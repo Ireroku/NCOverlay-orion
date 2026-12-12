@@ -4,6 +4,7 @@ import { defineContentScript } from '#imports'
 
 import { MATCHES } from '@/constants/matches'
 import { logger } from '@/utils/logger'
+import { isElementVisible } from '@/utils/dom/isElementVisible'
 import { getCookie } from '@/utils/dom/getCookie'
 import { checkVodEnable } from '@/utils/extension/checkVodEnable'
 import { ncoApiProxy } from '@/proxy/nco-utils/api/extension'
@@ -49,7 +50,7 @@ async function main() {
       const workTitle = episode.lu_title
       const episodeTitle = episode.ep_title
 
-      const duration = nco.video.duration ?? 0
+      const duration = Number.isFinite(nco.video.duration) ? nco.video.duration : 0
 
       logger.log('workTitle', workTitle)
       logger.log('episodeTitle', episodeTitle)
@@ -74,23 +75,27 @@ async function main() {
   const obs = new MutationObserver(async () => {
     obs.disconnect()
 
-    if (patcher.nco) {
-      if (!patcher.nco.video.checkVisibility()) {
-        await patcher.dispose()
-      }
-    } else {
-      if (location.pathname.startsWith('/title/')) {
-        const video = document.body.querySelector<HTMLVideoElement>(
-          '#video_container:not([style*="display: none;"]) > video[src][style*="visibility: visible;"]'
-        )
-
-        if (video) {
-          await patcher.setVideo(video)
+    try {
+      if (patcher.nco) {
+        if (!isElementVisible(patcher.nco.video)) {
+          await patcher.dispose()
         }
       }
-    }
 
-    obs.observe(document.body, obs_config)
+      if (!patcher.nco) {
+        if (location.pathname.startsWith('/title/')) {
+          const video = document.body.querySelector<HTMLVideoElement>(
+            '#video_container:not([style*="display: none;"]) > video[src][style*="visibility: visible;"]'
+          )
+
+          if (video && isElementVisible(video)) {
+            await patcher.setVideo(video)
+          }
+        }
+      }
+    } finally {
+      obs.observe(document.body, obs_config)
+    }
   })
 
   obs.observe(document.body, obs_config)

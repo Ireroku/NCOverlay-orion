@@ -7,12 +7,15 @@ import { exitFullscreen, toggleFullscreen } from '@/utils/dom/fullscreen'
  */
 export function windowSizeFullscreen(): ReturnType<PluginFunction> {
   const _requestFullscreen = Element.prototype.requestFullscreen
+  if (!_requestFullscreen) return () => {}
 
   Element.prototype.requestFullscreen = new Proxy(_requestFullscreen, {
     apply: (target, thisArg: Element, argArray) => {
       if (thisArg.id === 'bchplayer-box') {
         thisArg.classList.toggle('bch-fullscreen')
         toggleFullscreen(thisArg)
+
+        return Promise.resolve()
       } else {
         return Reflect.apply(target, thisArg, argArray)
       }

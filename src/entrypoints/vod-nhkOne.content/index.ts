@@ -23,6 +23,7 @@ import { normalizeAll } from '@midra/nco-utils/parse/libs/normalize'
 
 import { MATCHES } from '@/constants/matches'
 import { logger } from '@/utils/logger'
+import { isElementVisible } from '@/utils/dom/isElementVisible'
 import {
   DATE_MS_20231130,
   NHK_SERVICE_ID_JIKKYO_CH,
@@ -71,6 +72,9 @@ async function main() {
 
   const patcher = new NCOPatcher(vod, {
     getInfo: async () => {
+      tvEpisode = null
+      jikkyoKakologParams = null
+
       const [jsonElem] = [
         ...document.body.querySelectorAll<HTMLScriptElement>(
           'script[type="application/ld+json"]'
@@ -439,24 +443,28 @@ async function main() {
   const obs = new MutationObserver(async () => {
     obs.disconnect()
 
-    if (patcher.nco) {
-      if (!patcher.nco.video.checkVisibility()) {
-        tvEpisode = null
-        jikkyoKakologParams = null
+    try {
+      if (patcher.nco) {
+        if (!isElementVisible(patcher.nco.video)) {
+          tvEpisode = null
+          jikkyoKakologParams = null
 
-        await patcher.dispose()
+          await patcher.dispose()
+        }
       }
-    } else {
-      const video = document.body.querySelector<HTMLVideoElement>(
-        'video[data-testid="PlayerWrapperVideo"][src]'
-      )
 
-      if (video) {
-        await patcher.setVideo(video)
+      if (!patcher.nco) {
+        const video = document.body.querySelector<HTMLVideoElement>(
+          'video[data-testid="PlayerWrapperVideo"][src]'
+        )
+
+        if (video && isElementVisible(video)) {
+          await patcher.setVideo(video)
+        }
       }
+    } finally {
+      obs.observe(document.body, obs_config)
     }
-
-    obs.observe(document.body, obs_config)
   })
 
   obs.observe(document.body, obs_config)

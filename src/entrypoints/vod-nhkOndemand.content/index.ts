@@ -23,6 +23,7 @@ import { normalizeAll } from '@midra/nco-utils/parse/libs/normalize'
 
 import { MATCHES } from '@/constants/matches'
 import { logger } from '@/utils/logger'
+import { isElementVisible } from '@/utils/dom/isElementVisible'
 import {
   DATE_MS_20231130,
   EP_SHORT_REGEXP,
@@ -82,7 +83,7 @@ async function main() {
       }
 
       const input = normalizeTitle(title)
-      const duration = nco.video.duration
+      const duration = Number.isFinite(nco.video.duration) ? nco.video.duration : 0
 
       logger.log('input', input)
       logger.log('duration', duration)
@@ -431,21 +432,25 @@ async function main() {
   const obs = new MutationObserver(async () => {
     obs.disconnect()
 
-    if (patcher.nco) {
-      if (!patcher.nco.video.checkVisibility()) {
-        await patcher.dispose()
+    try {
+      if (patcher.nco) {
+        if (!isElementVisible(patcher.nco.video)) {
+          await patcher.dispose()
+        }
       }
-    } else {
-      const video = document.body.querySelector<HTMLVideoElement>(
-        '#moviePlayer .HLS-Player .player__video[src]'
-      )
 
-      if (video) {
-        await patcher.setVideo(video)
+      if (!patcher.nco) {
+        const video = document.body.querySelector<HTMLVideoElement>(
+          '#moviePlayer .HLS-Player .player__video[src]'
+        )
+
+        if (video && isElementVisible(video)) {
+          await patcher.setVideo(video)
+        }
       }
+    } finally {
+      obs.observe(document.body, obs_config)
     }
-
-    obs.observe(document.body, obs_config)
   })
 
   obs.observe(document.body, obs_config)

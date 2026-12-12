@@ -6,6 +6,7 @@ import { normalize } from '@midra/nco-utils/parse/libs/normalize'
 
 import { MATCHES } from '@/constants/matches'
 import { logger } from '@/utils/logger'
+import { isElementVisible } from '@/utils/dom/isElementVisible'
 import { sleep } from '@/utils/sleep'
 import { checkVodEnable } from '@/utils/extension/checkVodEnable'
 import { sendPageMessage } from '@/messaging/page'
@@ -101,25 +102,33 @@ async function main() {
     attributes: true,
     attributeFilter: ['src'],
   }
-  const obs = new MutationObserver(async () => {
+  async function checkVideo() {
     obs.disconnect()
 
-    if (patcher.nco) {
-      if (!patcher.nco.video.checkVisibility()) {
+    try {
+      if (patcher.nco && !isElementVisible(patcher.nco.video)) {
         await patcher.dispose()
       }
-    } else {
-      const video = document.body.querySelector<HTMLVideoElement>(
-        '.dv-player-fullscreen video[src]'
-      )
 
-      if (video) {
-        await patcher.setVideo(video)
+      if (!patcher.nco) {
+        const video = Array.from(
+          document.body.querySelectorAll<HTMLVideoElement>(
+            '.dv-player-fullscreen video[src]'
+          )
+        ).find(isElementVisible)
+
+        if (video) {
+          await patcher.setVideo(video)
+        }
       }
+    } finally {
+      obs.observe(document.body, obs_config)
     }
+  }
 
-    obs.observe(document.body, obs_config)
+  const obs = new MutationObserver(() => {
+    void checkVideo()
   })
 
-  obs.observe(document.body, obs_config)
+  void checkVideo()
 }

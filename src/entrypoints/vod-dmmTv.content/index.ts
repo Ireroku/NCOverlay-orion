@@ -5,6 +5,7 @@ import { defineContentScript } from '#imports'
 
 import { MATCHES } from '@/constants/matches'
 import { logger } from '@/utils/logger'
+import { isElementVisible } from '@/utils/dom/isElementVisible'
 import { checkVodEnable } from '@/utils/extension/checkVodEnable'
 import { ncoApiProxy } from '@/proxy/nco-utils/api/extension'
 import { NCOPatcher } from '@/ncoverlay/patcher'
@@ -62,8 +63,9 @@ async function main() {
               .trim()
           : null
 
-      const duration =
-        dataVideo.episode?.playInfo.duration ?? nco.video.duration ?? 0
+      const rawDuration =
+        dataVideo.episode?.playInfo.duration ?? nco.video.duration
+      const duration = Number.isFinite(rawDuration) ? rawDuration : 0
 
       const streamChapters = dataStream?.chapter
 
@@ -148,23 +150,27 @@ async function main() {
   const obs = new MutationObserver(async () => {
     obs.disconnect()
 
-    if (patcher.nco) {
-      if (!patcher.nco.video.checkVisibility()) {
-        await patcher.dispose()
-      }
-    } else {
-      if (location.pathname.startsWith('/vod/playback/')) {
-        const video = document.body.querySelector<HTMLVideoElement>(
-          '#vodWrapper > div > video:has(source)'
-        )
-
-        if (video) {
-          await patcher.setVideo(video)
+    try {
+      if (patcher.nco) {
+        if (!isElementVisible(patcher.nco.video)) {
+          await patcher.dispose()
         }
       }
-    }
 
-    obs.observe(document.body, obs_config)
+      if (!patcher.nco) {
+        if (location.pathname.startsWith('/vod/playback/')) {
+          const video = document.body.querySelector<HTMLVideoElement>(
+            '#vodWrapper > div > video:has(source)'
+          )
+
+          if (video && isElementVisible(video)) {
+            await patcher.setVideo(video)
+          }
+        }
+      }
+    } finally {
+      obs.observe(document.body, obs_config)
+    }
   })
 
   obs.observe(document.body, obs_config)
