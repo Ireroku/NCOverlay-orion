@@ -212,6 +212,14 @@ export class NCOSearcher {
       return jikkyoIds.includes(getSlotIdFromProgram(prog))
     })
 
+    const officialDetails = [...loadingSlotDetails.official.values()]
+    const danimeDetails = [...loadingSlotDetails.danime.values()]
+    const szbhDetails = [...loadingSlotDetails.szbh.values()]
+    const nicologDetails = [...loadingSlotDetails.nicolog.values()]
+    const chapterResults = loadingSlotDetails.chapter.size
+      ? searchNiconicoResults.chapter
+      : []
+
     const [
       commentsOfficial,
       commentsDAnime,
@@ -222,22 +230,22 @@ export class NCOSearcher {
     ] = await Promise.all([
       // ニコニコ動画 コメント 取得
       Promise.all(
-        loadingSlotDetails.official.values().map((detail) => {
+        officialDetails.map((detail) => {
           return getNiconicoComment(detail.id)
         })
       ),
       Promise.all(
-        loadingSlotDetails.danime.values().map((detail) => {
+        danimeDetails.map((detail) => {
           return getNiconicoComment(detail.id)
         })
       ),
       Promise.all(
-        searchNiconicoResults.chapter.map((data) => {
+        chapterResults.map((data) => {
           return getNiconicoComment(data.contentId)
         })
       ),
       Promise.all(
-        loadingSlotDetails.szbh.values().map((detail) => {
+        szbhDetails.map((detail) => {
           return getNiconicoComment(detail.id)
         })
       ),
@@ -255,7 +263,7 @@ export class NCOSearcher {
 
       // nicolog 取得
       Promise.all(
-        loadingSlotDetails.nicolog.values().map((detail) => {
+        nicologDetails.map((detail) => {
           return getNicologComment(`${NICO_LIVE_ANIME_ROOT}/${detail.id}`)
         })
       ),
@@ -273,17 +281,17 @@ export class NCOSearcher {
 
     // 公式, dアニメ, コメント専用
     function addLoadedSlots(
-      results: SnapshotV2DataWithFields[],
+      details: StateSlotDetail[],
       comments: (GetNiconicoCommentResult | null)[]
     ) {
-      const len = results.length
+      const len = details.length
 
       for (let i = 0; i < len; i++) {
         const cmt = comments[i]
 
         if (!cmt) continue
 
-        const { contentId: id } = results[i]!
+        const { id } = details[i]!
 
         const {
           watchResponse: {
@@ -317,9 +325,9 @@ export class NCOSearcher {
       }
     }
 
-    addLoadedSlots(searchNiconicoResults.official, commentsOfficial)
-    addLoadedSlots(searchNiconicoResults.danime, commentsDAnime)
-    addLoadedSlots(searchNiconicoResults.szbh, commentsSzbh)
+    addLoadedSlots(officialDetails, commentsOfficial)
+    addLoadedSlots(danimeDetails, commentsDAnime)
+    addLoadedSlots(szbhDetails, commentsSzbh)
 
     // dアニメ(分割)
     if (commentsChapter[0] && commentsChapter.every((v) => v !== null)) {
@@ -446,6 +454,7 @@ export class NCOSearcher {
     }
 
     const slots: StateSlot[] = []
+    const slotDetailUpdates: StateSlotDetailUpdate[] = []
 
     for (const { id } of loadingSlotDetailsArray) {
       const slot = loadedSlotMap.get(id)
@@ -453,18 +462,17 @@ export class NCOSearcher {
 
       if (slot && detail) {
         slots.push(slot)
-
-        await this.#state.update('slotDetails', ['id'], detail)
+        slotDetailUpdates.push(detail)
       } else {
-        await this.#state.update('slotDetails', ['id'], {
+        slotDetailUpdates.push({
           id,
           status: 'error',
         })
-        // await this.#state.remove('slotDetails', { id })
       }
     }
 
     await this.#state.add('slots', ...slots)
+    await this.#state.updateMany('slotDetails', ['id'], slotDetailUpdates)
 
     this.#state.get('slots').then((val) => {
       logger.log('slots', val)

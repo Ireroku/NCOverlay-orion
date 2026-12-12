@@ -12,36 +12,76 @@ interface NCOKeyboardFunctions {
   readonly jumpMarker: NCOverlay['jumpMarker']
 }
 
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+
+  return (
+    target.isContentEditable ||
+    target.tagName === 'INPUT' ||
+    target.tagName === 'TEXTAREA' ||
+    target.tagName === 'SELECT'
+  )
+}
+
 function register(
   key: Extract<SettingsKey, `kbd:${string}`> extends `kbd:${infer K}`
     ? K
     : never,
-  method: (...args: Parameters<KeyHandler>) => void
+  method: (...args: Parameters<KeyHandler>) => void,
+  isDisposed: () => boolean
 ) {
   let tmpShortcutKey: string | null = null
+  let wrappedHandler: KeyHandler | null = null
 
-  return settings.watch(`kbd:${key}`, (shortcutKey) => {
-    if (tmpShortcutKey) {
-      hotkeys.unbind(tmpShortcutKey)
+  const unbindCurrent = () => {
+    if (tmpShortcutKey && wrappedHandler) {
+      hotkeys.unbind(tmpShortcutKey, wrappedHandler)
+    }
+
+    tmpShortcutKey = null
+    wrappedHandler = null
+  }
+
+  const unwatch = settings.watch(`kbd:${key}`, (shortcutKey) => {
+    unbindCurrent()
+
+    if (isDisposed() || !shortcutKey) {
+      return
+    }
+
+    const handler: KeyHandler = (event, hotkeysHandler) => {
+      if (
+        isDisposed() ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        isEditableElement(event.composedPath?.()[0] ?? event.target)
+      ) {
+        return
+      }
+
+      event.preventDefault()
+
+      method(event, hotkeysHandler)
+
+      return false
     }
 
     tmpShortcutKey = shortcutKey
+    wrappedHandler = handler
 
-    if (shortcutKey) {
-      hotkeys(shortcutKey, (event, handler) => {
-        event.preventDefault()
-
-        method(event, handler)
-
-        return false
-      })
-    }
+    hotkeys(shortcutKey, handler)
   })
+
+  return () => {
+    unwatch()
+    unbindCurrent()
+  }
 }
 
 export class NCOKeyboard {
   readonly #state: NCOState
   readonly #functions: NCOKeyboardFunctions
+  #disposed = false
 
   readonly #storageOnChangeRemoveListeners: (() => void)[] = []
 
@@ -53,6 +93,10 @@ export class NCOKeyboard {
   }
 
   dispose() {
+    if (this.#disposed) return
+
+    this.#disposed = true
+
     this.#unregisterEventListener()
   }
 
@@ -64,63 +108,116 @@ export class NCOKeyboard {
     return this.#state.set('offset', offset)
   }
 
-  async #registerEventListener() {
+  #registerEventListener() {
+    const isDisposed = () => this.#disposed
+
     this.#storageOnChangeRemoveListeners.push(
-      register('toggleDisplayComment', async () => {
-        const opacity = await settings.get('comment:opacity')
+      register(
+        'toggleDisplayComment',
+        async () => {
+          const opacity = await settings.get('comment:opacity')
 
-        // 非表示
-        if (opacity) {
-          await storage.set('tmp:comment:opacity', opacity)
-          await settings.set('comment:opacity', 0)
-        }
-        // 表示
-        else {
-          const tmpOpacity = await storage.get('tmp:comment:opacity')
+          if (this.#disposed) return
 
-          await settings.set('comment:opacity', tmpOpacity || 100)
-        }
-      }),
+          // 非表示
+          if (opacity) {
+            await storage.set('tmp:comment:opacity', opacity)
+            if (this.#disposed) return
+            await settings.set('comment:opacity', 0)
+          }
+          // 表示
+          else {
+            const tmpOpacity = await storage.get('tmp:comment:opacity')
+            if (this.#disposed) return
+            await settings.set('comment:opacity', tmpOpacity || 100)
+          }
+        },
+        isDisposed
+      ),
 
-      register('increaseGlobalOffset', async () => {
-        this._setOffset((await this._getOffset()) + 1)
-      }),
+      register(
+        'increaseGlobalOffset',
+        async () => {
+          const offset = await this._getOffset()
+          if (this.#disposed) return
+          this._setOffset(offset + 1)
+        },
+        isDisposed
+      ),
 
-      register('decreaseGlobalOffset', async () => {
-        this._setOffset((await this._getOffset()) - 1)
-      }),
+      register(
+        'decreaseGlobalOffset',
+        async () => {
+          const offset = await this._getOffset()
+          if (this.#disposed) return
+          this._setOffset(offset - 1)
+        },
+        isDisposed
+      ),
 
-      register('resetGlobalOffset', async () => {
-        this._setOffset(null)
-      }),
+      register(
+        'resetGlobalOffset',
+        async () => {
+          this._setOffset(null)
+        },
+        isDisposed
+      ),
 
-      register('jumpMarkerToStart', () => {
-        this.#functions.jumpMarker('start')
-      }),
+      register(
+        'jumpMarkerToStart',
+        () => {
+          this.#functions.jumpMarker('start')
+        },
+        isDisposed
+      ),
 
-      register('jumpMarkerToOP', () => {
-        this.#functions.jumpMarker('op')
-      }),
+      register(
+        'jumpMarkerToOP',
+        () => {
+          this.#functions.jumpMarker('op')
+        },
+        isDisposed
+      ),
 
-      register('jumpMarkerToA', () => {
-        this.#functions.jumpMarker('aPart')
-      }),
+      register(
+        'jumpMarkerToA',
+        () => {
+          this.#functions.jumpMarker('aPart')
+        },
+        isDisposed
+      ),
 
-      register('jumpMarkerToB', () => {
-        this.#functions.jumpMarker('bPart')
-      }),
+      register(
+        'jumpMarkerToB',
+        () => {
+          this.#functions.jumpMarker('bPart')
+        },
+        isDisposed
+      ),
 
-      register('jumpMarkerToED', () => {
-        this.#functions.jumpMarker('ed')
-      }),
+      register(
+        'jumpMarkerToED',
+        () => {
+          this.#functions.jumpMarker('ed')
+        },
+        isDisposed
+      ),
 
-      register('jumpMarkerToC', () => {
-        this.#functions.jumpMarker('cPart')
-      }),
+      register(
+        'jumpMarkerToC',
+        () => {
+          this.#functions.jumpMarker('cPart')
+        },
+        isDisposed
+      ),
 
-      register('resetMarker', () => {
-        this.#functions.jumpMarker(null)
-      })
+      register(
+        'resetMarker',
+        () => {
+          this.#functions.jumpMarker(null)
+        },
+        isDisposed
+      )
     )
   }
 
@@ -128,7 +225,5 @@ export class NCOKeyboard {
     while (this.#storageOnChangeRemoveListeners.length) {
       this.#storageOnChangeRemoveListeners.pop()?.()
     }
-
-    hotkeys.unbind()
   }
 }

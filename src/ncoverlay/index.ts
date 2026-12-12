@@ -40,6 +40,9 @@ export class NCOverlay {
 
   readonly #removeListenerCallbacks: (() => void)[] = []
   readonly #port: Browser.runtime.Port
+  #disposed = false
+  #loadedMetadataTimerId: ReturnType<typeof setTimeout> | null = null
+  #updateThreadsSeq = 0
 
   get video() {
     return this.renderer.video
@@ -65,8 +68,10 @@ export class NCOverlay {
 
     this.#port = webext.runtime.connect({ name: 'instance' })
     this.#port.onMessage.addListener((message) => {
-      if (message === 'ping') {
-        this.#port.postMessage(`pong:${this.id}`)
+      if (!this.#disposed && message === 'ping') {
+        try {
+          this.#port.postMessage(`pong:${this.id}`)
+        } catch {}
       }
     })
 
@@ -76,31 +81,57 @@ export class NCOverlay {
 
     // 既にメタデータ読み込み済みの場合
     if (HTMLMediaElement.HAVE_METADATA <= this.video.readyState) {
-      setTimeout(() => {
-        this.#trigger('loadedmetadata')
+      this.#loadedMetadataTimerId = setTimeout(() => {
+        this.#loadedMetadataTimerId = null
+
+        if (!this.#disposed) {
+          this.#trigger('loadedmetadata')
+        }
       }, 100)
     }
   }
 
   async dispose() {
+    if (this.#disposed) return
+
     logger.log('NCOverlay.dispose()')
 
-    await this.state.dispose()
-    this.renderer.dispose()
-    this.keyboard.dispose()
+    this.#disposed = true
 
-    this.#port.disconnect()
+    if (this.#loadedMetadataTimerId !== null) {
+      clearTimeout(this.#loadedMetadataTimerId)
+      this.#loadedMetadataTimerId = null
+    }
 
     this.#unregisterEventListener()
     this.removeAllEventListeners()
 
-    await sendExtensionMessage('bg:setBadge', { text: null })
+    this.renderer.dispose()
+    this.keyboard.dispose()
+
+    try {
+      this.#port.disconnect()
+    } catch {}
+
+    try {
+      await this.state.dispose()
+    } catch (err) {
+      logger.error('NCOverlay.dispose: state.dispose failed', err)
+    }
+
+    try {
+      await sendExtensionMessage('bg:setBadge', { text: null })
+    } catch {}
   }
 
   async clear() {
+    if (this.#disposed) return
+
     logger.log('NCOverlay.clear()')
 
     await this.state.clear()
+    if (this.#disposed) return
+
     this.renderer.clear()
 
     await sendExtensionMessage('bg:setBadge', { text: null })
@@ -110,9 +141,13 @@ export class NCOverlay {
    * 指定したマーカーの位置にジャンプ
    */
   async jumpMarker(key: MarkerKey | null) {
+    if (this.#disposed) return
+
     logger.log('NCOverlay.jumpMarker()', key)
 
     const oldDetails = await this.state.get('slotDetails')
+    if (this.#disposed) return
+
     const newDetails = structuredClone(oldDetails)
 
     if (key === null) {
@@ -130,6 +165,7 @@ export class NCOverlay {
         const adjustJikkyoOffset = await settings.get(
           'comment:adjustJikkyoOffset'
         )
+        if (this.#disposed) return
 
         for (const detail of newDetails) {
           if (
@@ -150,17 +186,34 @@ export class NCOverlay {
       await this.state.remove('offset')
     }
 
-    await this.state.set('slotDetails', newDetails)
+    if (!this.#disposed) {
+      await this.state.set('slotDetails', newDetails)
+    }
   }
 
   /**
    * 描画するコメントデータを更新する
    */
   #updateRendererThreads = async () => {
+    if (this.#disposed) return
+
+    const seq = ++this.#updateThreadsSeq
     const threads = await this.state.getThreads()
+
+    if (this.#disposed || seq !== this.#updateThreadsSeq) return
 
     this.renderer.setThreads(threads)
     this.renderer.reload()
+  }
+
+  #onVisibilityChange = () => {
+    if (this.#disposed) return
+
+    if (document.hidden) {
+      this.renderer.stop()
+    } else if (!this.video.paused) {
+      this.renderer.start()
+    }
   }
 
   /**
@@ -176,15 +229,34 @@ export class NCOverlay {
     },
 
     playing: () => {
+      this.renderer.setWaiting(false)
       this.renderer.start()
 
       this.#trigger('playing')
     },
 
+    canplay: () => {
+      this.renderer.setWaiting(false)
+    },
+
     pause: () => {
+      this.renderer.setWaiting(false)
       this.renderer.stop()
 
       this.#trigger('pause')
+    },
+
+    waiting: () => {
+      this.renderer.setWaiting(true)
+    },
+
+    ended: () => {
+      this.renderer.setWaiting(false)
+      this.renderer.stop()
+    },
+
+    emptied: () => {
+      this.renderer.setWaiting(true)
     },
 
     seeked: () => {
@@ -214,6 +286,8 @@ export class NCOverlay {
       this.video.addEventListener(type, listener)
     }
 
+    document.addEventListener('visibilitychange', this.#onVisibilityChange)
+
     for (const key of SLOTS_REFRESH_SETTINGS_KEYS) {
       this.#removeListenerCallbacks.push(
         settings.onChange(key, this.#updateRendererThreads)
@@ -224,6 +298,8 @@ export class NCOverlay {
     this.#removeListenerCallbacks.push(
       // 設定 (コメント:表示サイズ)
       settings.watch('comment:scale', (scale) => {
+        if (this.#disposed) return
+
         this.renderer.setOptions({
           scale: scale / 100,
           keepCA: scale !== 100,
@@ -234,23 +310,34 @@ export class NCOverlay {
 
       // 設定 (コメント:不透明度)
       settings.watch('comment:opacity', (opacity) => {
+        if (this.#disposed) return
+
         this.renderer.setOpacity(opacity / 100)
       }),
 
       // 設定 (コメント:フレームレート)
       settings.watch('comment:fps', (fps) => {
+        if (this.#disposed) return
+
         this.renderer.setFps(fps)
       }),
 
       // 検索ステータス
       this.state.onChange('status', (status) => {
-        if ((status === 'ready' || status === 'error') && !this.video.paused) {
+        if (
+          !this.#disposed &&
+          (status === 'ready' || status === 'error') &&
+          !this.video.paused &&
+          !document.hidden
+        ) {
           this.renderer.start()
         }
       }),
 
       // 全体のオフセット
       this.state.onChange('offset', (offset) => {
+        if (this.#disposed) return
+
         this.renderer.setOffset(offset ?? 0)
       }),
 
@@ -259,6 +346,8 @@ export class NCOverlay {
 
       // スロットの情報
       this.state.onChange('slotDetails', (newValue, oldValue) => {
+        if (this.#disposed) return
+
         const newVal = newValue?.map((val) => ({
           id: val.id,
           status: val.status,
@@ -346,6 +435,8 @@ export class NCOverlay {
       this.video.removeEventListener(type, listener)
     }
 
+    document.removeEventListener('visibilitychange', this.#onVisibilityChange)
+
     while (this.#removeListenerCallbacks.length) {
       this.#removeListenerCallbacks.pop()?.()
     }
@@ -356,6 +447,8 @@ export class NCOverlay {
   } = {}
 
   #trigger<T extends keyof NCOverlayEventMap>(type: T) {
+    if (this.#disposed) return
+
     if (this.#listeners[type]) {
       for (const listener of this.#listeners[type]) {
         try {

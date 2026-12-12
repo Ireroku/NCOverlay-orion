@@ -498,19 +498,71 @@ export class NCOState {
     key: K,
     ...values: NonNullable<NCOStateItem<K>>
   ) {
-    const oldValue = await this.get(key)
+    if (!values.length) return
 
-    const exists = values.some((val) => {
-      return oldValue?.some((old) => old.id === val.id)
+    const oldValue = await this.get(key)
+    const existingIds = new Set(oldValue?.map((old) => old.id))
+    const newValues = values.filter((val) => {
+      if (existingIds.has(val.id)) {
+        return false
+      }
+      existingIds.add(val.id)
+      return true
     })
 
-    if (!exists) {
+    if (newValues.length) {
       const value = (
-        oldValue ? [...oldValue, ...values] : values
+        oldValue ? [...oldValue, ...newValues] : newValues
       ) as NCOStateItem<K>
 
       return this.set(key, value)
     }
+  }
+
+  async updateMany<
+    K extends NCOStateArrayItemKey,
+    V extends NonNullable<NCOStateItem<K>>,
+    U extends V extends unknown[] ? V[number] : V,
+    P extends keyof U = never,
+  >(
+    key: K,
+    fixedPropKeys: readonly P[],
+    values: (DeepPartial<U> & Required<Pick<U, P>>)[]
+  ): Promise<boolean> {
+    if (!values.length) {
+      return false
+    }
+
+    const oldValue = await this.get(key)
+
+    if (!oldValue || !Array.isArray(oldValue)) {
+      return false
+    }
+
+    let changed = false
+
+    for (const value of values) {
+      const idx = oldValue.findIndex((old) => {
+        return fixedPropKeys.every((propKey) => {
+          return equal((old as U)[propKey], value[propKey])
+        })
+      })
+
+      if (idx !== -1) {
+        const newValue = deepmerge(oldValue[idx], value)
+
+        if (!equal(oldValue[idx], newValue)) {
+          oldValue[idx] = newValue
+          changed = true
+        }
+      }
+    }
+
+    if (changed) {
+      await this.set(key, oldValue)
+    }
+
+    return changed
   }
 
   async update<
@@ -586,15 +638,15 @@ export class NCOState {
   }
 
   async clear() {
-    for (const key of CLEAR_KEYS) {
-      await this.remove(key)
-    }
+    await storage.remove(
+      ...CLEAR_KEYS.map((key) => `state:${this.id}:${key}` as const)
+    )
   }
 
   async clearAll() {
-    for (const key of CLEAR_ALL_KEYS) {
-      await this.remove(key)
-    }
+    await storage.remove(
+      ...CLEAR_ALL_KEYS.map((key) => `state:${this.id}:${key}` as const)
+    )
   }
 
   onChange<K extends NCOStateItemKey>(

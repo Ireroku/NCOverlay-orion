@@ -18,6 +18,8 @@ interface NiconiCommentsOptions
 export class NCORenderer {
   #video: HTMLVideoElement
   #canvas: HTMLCanvasElement
+  #disposed = false
+  #waiting = false
 
   #niconicomments: NiconiComments | null = null
   #threads: ThreadsV1.Thread[] | null = null
@@ -32,6 +34,11 @@ export class NCORenderer {
   #intervalMs: number = 1000 / 60
   #frameId: number = 0
   #lastFrameTime: number = 0
+  #captureTimerId: ReturnType<typeof setTimeout> | null = null
+  #captureResolve:
+    | ((result: { format: 'jpeg' | 'png'; data?: number[] }) => void)
+    | null = null
+  #captureFormat: SettingItems['capture:format'] = 'png'
 
   getCurrentTime: () => number
 
@@ -64,21 +71,41 @@ export class NCORenderer {
   }
 
   #replaceCanvas(canvas: HTMLCanvasElement) {
-    if (this.#canvas.parentNode) {
-      canvas.className = this.#canvas.className
-      canvas.style.cssText = this.#canvas.style.cssText
+    const prevCanvas = this.#canvas
 
-      this.#canvas.replaceWith(canvas)
+    canvas.className = prevCanvas.className
+    canvas.style.cssText = prevCanvas.style.cssText
+
+    if (prevCanvas.parentNode) {
+      prevCanvas.replaceWith(canvas)
     }
+
+    // WebKit (特にiPadOS) でCanvasバッキングストアを即時解放する
+    prevCanvas.width = 0
+    prevCanvas.height = 0
 
     this.#canvas = canvas
   }
 
   dispose() {
+    if (this.#disposed) return
+
+    this.#disposed = true
+
+    if (this.#captureTimerId !== null) {
+      clearTimeout(this.#captureTimerId)
+      this.#captureTimerId = null
+      document.body.classList.remove('NCOverlay-Capture')
+      this.#captureResolve?.({ format: this.#captureFormat, data: undefined })
+      this.#captureResolve = null
+    }
+
     this.clear()
 
     this.#options = null
 
+    this.#canvas.width = 0
+    this.#canvas.height = 0
     this.#canvas.remove()
 
     this.#video.classList.remove('NCOverlay-Video')
@@ -92,6 +119,7 @@ export class NCORenderer {
     this.#niconicomments = null
     this.#threads = null
 
+    this.#waiting = false
     this.#offset = 0
     this.#startTimestamp = 0
     this.#startTime = 0
@@ -105,6 +133,8 @@ export class NCORenderer {
    * @description `reload()` 必須
    */
   setThreads(threads: ThreadsV1.Thread[] | null) {
+    if (this.#disposed) return
+
     this.#threads = threads
   }
 
@@ -112,10 +142,14 @@ export class NCORenderer {
    * @description `reload()` 必須
    */
   setOptions(options: NiconiCommentsOptions | null) {
+    if (this.#disposed) return
+
     this.#options = options
   }
 
   setOffset(offset: number) {
+    if (this.#disposed) return
+
     if (this.#offset !== offset) {
       this.#offset = offset
       this.#startTimeVpos = Math.max((this.#startTime - this.#offset) * 100, 0)
@@ -137,7 +171,19 @@ export class NCORenderer {
    * @param opacity 0 ~ 1
    */
   setOpacity(opacity: number) {
+    if (this.#disposed) return
+
     this.#canvas.style.opacity = opacity.toString()
+  }
+
+  setWaiting(waiting: boolean) {
+    if (this.#disposed) return
+
+    this.#waiting = waiting
+
+    if (waiting) {
+      this.stop()
+    }
   }
 
   updateTime() {
@@ -148,6 +194,10 @@ export class NCORenderer {
   }
 
   reload() {
+    if (this.#disposed) return
+
+    this.#stopRequestAnimationFrame()
+
     this.#niconicomments?.clear()
     this.#niconicomments?.destroy()
     this.#niconicomments = null
@@ -163,27 +213,47 @@ export class NCORenderer {
 
       this.rerender()
 
-      if (!this.#video.paused) {
+      if (
+        !this.#waiting &&
+        !this.#video.paused &&
+        !this.#video.ended &&
+        !document.hidden
+      ) {
         this.start()
       }
     }
   }
 
   render() {
+    if (this.#disposed || !this.#niconicomments) return
+
     const vpos =
       this.#startTimeVpos +
       ((performance.now() - this.#startTimestamp) * this.#playbackRate) / 10
 
-    this.#niconicomments?.drawCanvas(vpos)
+    this.#niconicomments.drawCanvas(vpos)
   }
 
   rerender() {
+    if (this.#disposed || !this.#niconicomments) return
+
     this.updateTime()
     this.render()
   }
 
   start() {
     this.#stopRequestAnimationFrame()
+
+    if (
+      this.#disposed ||
+      this.#waiting ||
+      !this.#niconicomments ||
+      this.#video.paused ||
+      this.#video.ended ||
+      document.hidden
+    ) {
+      return
+    }
 
     this.updateTime()
 
@@ -207,6 +277,18 @@ export class NCORenderer {
   }
 
   #animationFrameCallback = (time: number) => {
+    if (
+      this.#disposed ||
+      this.#waiting ||
+      !this.#niconicomments ||
+      this.#video.paused ||
+      this.#video.ended ||
+      document.hidden
+    ) {
+      this.#frameId = 0
+      return
+    }
+
     if (this.#intervalMs) {
       const delta = time - this.#lastFrameTime
 
@@ -226,23 +308,42 @@ export class NCORenderer {
    * スクリーンショット
    */
   async capture(format: SettingItems['capture:format']) {
+    if (this.#disposed) {
+      return { format, data: undefined }
+    }
+
+    if (this.#captureTimerId !== null) {
+      clearTimeout(this.#captureTimerId)
+      this.#captureTimerId = null
+      this.#captureResolve?.({ format: this.#captureFormat, data: undefined })
+      this.#captureResolve = null
+    }
+
     document.body.classList.add('NCOverlay-Capture')
 
     return new Promise<{
       format: 'jpeg' | 'png'
       data?: number[]
     }>((resolve) => {
-      setTimeout(async () => {
+      this.#captureFormat = format
+      this.#captureResolve = resolve
+
+      this.#captureTimerId = setTimeout(async () => {
+        this.#captureTimerId = null
+        this.#captureResolve = null
+
         let data: number[] | undefined
 
-        try {
-          data = await sendExtensionMessage('bg:captureTab', {
-            rect: getObjectFitRect(true, this.#canvas, 1920, 1080),
-            scale: window.devicePixelRatio,
-            format,
-          })
-        } catch (err) {
-          logger.error('capture', err)
+        if (!this.#disposed) {
+          try {
+            data = await sendExtensionMessage('bg:captureTab', {
+              rect: getObjectFitRect(true, this.#canvas, 1920, 1080),
+              scale: window.devicePixelRatio,
+              format,
+            })
+          } catch (err) {
+            logger.error('capture', err)
+          }
         }
 
         document.body.classList.remove('NCOverlay-Capture')
