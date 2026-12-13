@@ -130,7 +130,7 @@ export function ExportSettingsModal(props: ExportSettingsModalProps) {
         </Tooltip>
       }
     >
-      <div className="size-full bg-content1 p-2">
+      <div className="bg-content1 size-full p-2">
         <Textarea
           classNames={{
             base: 'size-full',

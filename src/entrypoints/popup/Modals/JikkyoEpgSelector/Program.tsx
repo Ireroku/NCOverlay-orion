@@ -1,5 +1,5 @@
 import type { StateSlotDetailJikkyo } from '@/ncoverlay/state'
-import type { EPGContent, EPGData, EPGProgram } from '.'
+import type { EPGData, EpgContent, EpgProgram } from '.'
 
 import {
   Divider,
@@ -22,7 +22,7 @@ import { SlotItem } from '@/components/SlotItem'
 import { COLUMN_WIDTH, ROW_HEIGHT } from './TverEpg'
 
 export interface ProgramContentProps {
-  program: EPGProgram
+  program: EpgProgram
   bgColor: [light: string, dark: string]
 }
 
@@ -45,7 +45,7 @@ export function ProgramContent({ program, bgColor }: ProgramContentProps) {
       )}
     >
       <div
-        className={cn('flex flex-col gap-1', 'break-all text-mini')}
+        className={cn('flex flex-col gap-1', 'text-mini break-all')}
         title={program.description || program.title}
       >
         <span className="flex items-start gap-1">
@@ -84,14 +84,14 @@ export function ProgramContent({ program, bgColor }: ProgramContentProps) {
 
           {/* タイトル */}
           <span className="pt-1 pr-1 font-semibold">
-            <ProgramIcons icon={program.icon} />
+            <ProgramIcons icons={program.icons} />
 
             <span>{program.title}</span>
           </span>
         </span>
 
         {/* 概要 */}
-        <span className="px-1 text-foreground-500 dark:text-foreground-600">
+        <span className="text-foreground-500 dark:text-foreground-600 px-1">
           {program.description}
         </span>
       </div>
@@ -100,8 +100,8 @@ export function ProgramContent({ program, bgColor }: ProgramContentProps) {
 }
 
 export interface ProgramPopoverProps {
-  tverChId: EPGContent['tverChId']
-  program: EPGProgram
+  tverChId: EpgContent['tverChId']
+  program: EpgProgram
 }
 
 export function ProgramPopover({ tverChId, program }: ProgramPopoverProps) {
@@ -109,14 +109,14 @@ export function ProgramPopover({ tverChId, program }: ProgramPopoverProps) {
 
   const ids = stateSlotDetails?.map((v) => v.id) ?? []
 
-  const { title, description, startAt, endAt, icon } = program
+  const { title, description, startAt, endAt, icons } = program
 
   const id = `${tverJikkyoChIdMap.get(tverChId)!}:${startAt}-${endAt}` as const
 
   const slotTitle = [
-    icon.revival && '🈞',
-    icon.new && '🈟',
-    icon.last && '🈡',
+    icons.includes('revival') && '🈞',
+    icons.includes('new') && '🈟',
+    icons.includes('last') && '🈡',
 
     description && normalize(description).includes(normalize(title))
       ? description
@@ -131,7 +131,7 @@ export function ProgramPopover({ tverChId, program }: ProgramPopoverProps) {
     id,
     status: 'pending',
     info: {
-      id: program.id ?? null,
+      id: null,
       source: 'tver',
       title: slotTitle,
       duration: endAt - startAt,
@@ -154,7 +154,7 @@ export function ProgramPopover({ tverChId, program }: ProgramPopoverProps) {
     >
       {title && (
         <span className="font-semibold">
-          <ProgramIcons icon={program.icon} />
+          <ProgramIcons icons={program.icons} />
 
           <span>{title}</span>
         </span>
@@ -183,8 +183,8 @@ export function ProgramPopover({ tverChId, program }: ProgramPopoverProps) {
 export interface ProgramCellProps {
   date: EPGData['date']
   genre: EPGData['genre']
-  tverChId: EPGContent['tverChId']
-  program: EPGProgram
+  tverChId: EpgContent['tverChId']
+  program: EpgProgram
 }
 
 export function ProgramCell({
@@ -245,7 +245,7 @@ export function Programs({ data }: ProgramsProps) {
 
   return (
     <div
-      className="flex shrink-0 flex-row overflow-hidden bg-content3"
+      className="bg-content3 flex shrink-0 flex-row overflow-hidden"
       style={{ maxHeight: ROW_HEIGHT * 24 }}
     >
       {contents.map((content) => (

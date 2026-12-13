@@ -17,7 +17,6 @@ export default defineConfig({
     const permissions: UserManifest['permissions'] = [
       'storage',
       'unlimitedStorage',
-      'tabs',
       'contextMenus',
       'clipboardWrite',
       'clipboardRead',
@@ -49,6 +48,8 @@ export default defineConfig({
         break
 
       case 'orion':
+        permissions.push('tabs')
+
         break
     }
 

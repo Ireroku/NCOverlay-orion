@@ -1,10 +1,6 @@
-import type { CallEPGv2Params } from '@midra/nco-utils/api/services/tver/callEPGv2'
+import type { EPGV1Params } from '@midra/nco-utils/api/services/tver/epg/v1'
 import type { TVerChannelId } from '@midra/nco-utils/types/api/constants'
-import type {
-  GenreColor as EPGv2GenreColor,
-  Program as EPGv2Program,
-  EPGv2Result,
-} from '@midra/nco-utils/types/api/tver/callEPGv2'
+import type * as EpgV1 from '@midra/nco-utils/types/api/tver/epg/v1'
 
 import { useEffect, useState } from 'react'
 import { Button, Divider } from '@heroui/react'
@@ -25,35 +21,34 @@ import { Select, SelectItem } from '@/components/Select'
 
 import { TverEpg } from './TverEpg'
 
-export interface EPGProgram {
-  id?: string
+export interface EpgProgram {
   title: string
   description?: string
   startAt: number
   endAt: number
-  icon: EPGv2Program['icon']
-  genre: EPGv2Program['genre']
+  icons: EpgV1.Program['icons']
+  genre: EpgV1.Program['ipg_genre_id']
   isDisabled?: boolean
 }
 
-export interface EPGContent {
+export interface EpgContent {
   tverChId: TVerChannelId
-  programs: EPGProgram[]
+  programs: EpgProgram[]
 }
 
-export interface EPGGenre
+export interface EpgGenre
   extends Record<
-    EPGv2GenreColor['genre'],
+    EpgV1.GenreColor['ipg_genre_id'],
     {
-      name: EPGv2GenreColor['name']
-      color: EPGv2GenreColor['color']
+      name: EpgV1.GenreColor['name']
+      color: EpgV1.GenreColor['color']
     }
   > {}
 
 export interface EPGData {
   date: [start: number, end: number]
-  contents: EPGContent[]
-  genre: EPGGenre
+  contents: EpgContent[]
+  genre: EpgGenre
 }
 
 export interface JikkyoEpgSelectorProps {
@@ -67,81 +62,82 @@ export function JikkyoEpgSelector({
 }: JikkyoEpgSelectorProps) {
   const [isLoading, setIsLoading] = useState(false)
 
-  const [date, setDate] = useState<EPGv2Result['date']>()
-  const [type, setType] = useState<EPGv2Result['type']>('ota')
-  const [allowViewDate, setAllowViewDate] = useState<
-    EPGv2Result['allowViewDate']
+  const [date, setDate] = useState<EpgV1.Epg['date']>()
+  const [type, setType] = useState<EpgV1.Type>('ota')
+  const [viewableDates, setViewableDates] = useState<
+    EpgV1.Epg['viewable_dates']
   >([])
   const [epgData, setEpgData] = useState<EPGData | null>(null)
 
-  async function callEPGv2(params: CallEPGv2Params) {
+  async function epgV1(params: EPGV1Params) {
     setIsLoading(true)
 
-    const result = await ncoApiProxy.tver.callEPGv2(params)
+    try {
+      const result = await ncoApiProxy.tver.epgV1(params)
 
-    if (result) {
-      const currentTime = Date.now()
+      if (result) {
+        const currentTime = Date.now()
 
-      const allowViewDate = result.allowViewDate.filter((date) => {
-        return new Date(`${date} 05:00:00`).getTime() <= currentTime
-      })
-
-      const start = new Date(`${result.date} 05:00:00`).getTime() / 1000
-      const end = start + 86400
-
-      const contents: EPGContent[] = result.contents
-        .filter(({ broadcaster }) => {
-          return tverJikkyoChIdMap.get(broadcaster.id)
-        })
-        .map(({ broadcaster, programs }) => {
-          return {
-            tverChId: broadcaster.id,
-            programs: programs.flatMap((program) => {
-              const title = program.seriesTitle || normalize(program.title)
-              const description =
-                program.seriesTitle && normalize(program.title)
-
-              return {
-                id: program.seriesID,
-                title,
-                description,
-                startAt: program.startAt,
-                endAt: program.endAt,
-                icon: program.icon,
-                genre: program.genre,
-              } satisfies EPGProgram
-            }),
-          } satisfies EPGContent
+        const viewableDates = result.viewable_dates.filter((date) => {
+          return new Date(`${date}T05:00:00`).getTime() <= currentTime
         })
 
-      const genre = Object.fromEntries(
-        result.genreColor.map((val) => {
-          return [
-            val.genre,
-            {
-              name: val.name,
-              color: val.color,
-            },
-          ]
-        })
-      ) as EPGGenre
+        const start = new Date(`${result.date}T05:00:00`).getTime() / 1000
+        const end = start + 86400
 
-      setDate(result.date)
-      setType(result.type)
-      setAllowViewDate(allowViewDate)
-      setEpgData({
-        date: [start, end],
-        contents,
-        genre,
-      })
-    } else {
-      setDate(undefined)
-      setType('ota')
-      setAllowViewDate([])
-      setEpgData(null)
+        const contents: EpgContent[] = result.broadcasters
+          .filter(({ broadcaster }) => {
+            return tverJikkyoChIdMap.get(broadcaster.id)
+          })
+          .map(({ broadcaster, programs }) => {
+            return {
+              tverChId: broadcaster.id,
+              programs: programs.flatMap((program) => {
+                const title = program.series_title || normalize(program.title)
+                const description =
+                  program.series_title && normalize(program.title)
+
+                return {
+                  title,
+                  description,
+                  startAt: new Date(program.start_at).getTime() / 1000,
+                  endAt: new Date(program.end_at).getTime() / 1000,
+                  icons: program.icons,
+                  genre: program.ipg_genre_id,
+                } satisfies EpgProgram
+              }),
+            } satisfies EpgContent
+          })
+
+        const genre = Object.fromEntries(
+          result.genre_colors.map((val) => {
+            return [
+              val.ipg_genre_id,
+              {
+                name: val.name,
+                color: val.color,
+              },
+            ]
+          })
+        ) as EpgGenre
+
+        setDate(result.date)
+        setType(result.type)
+        setViewableDates(viewableDates)
+        setEpgData({
+          date: [start, end],
+          contents,
+          genre,
+        })
+      } else {
+        setDate(undefined)
+        setType('ota')
+        setViewableDates([])
+        setEpgData(null)
+      }
+    } finally {
+      setIsLoading(false)
     }
-
-    setIsLoading(false)
   }
 
   useEffect(() => {
@@ -154,9 +150,9 @@ export function JikkyoEpgSelector({
       currentDate.getFullYear(),
       zeroPadding(currentDate.getMonth() + 1, 2),
       zeroPadding(currentDate.getDate(), 2),
-    ].join('/')
+    ].join('-')
 
-    callEPGv2({ date, type })
+    epgV1({ date, type })
   }, [isOpen])
 
   return (
@@ -186,20 +182,24 @@ export function JikkyoEpgSelector({
             startContent={<CalendarDaysIcon className="size-4" />}
             selectedKeys={date && [date]}
             onSelectionChange={([key]) => {
-              const date = key as EPGv2Result['date'] | undefined
+              const date = key as EpgV1.Epg['date'] | undefined
 
               if (date) {
                 setDate(date)
-                callEPGv2({ date, type })
+                epgV1({ date, type })
               }
             }}
           >
-            {allowViewDate.map((date) => {
+            {viewableDates.map((date) => {
               const dow = ['日', '月', '火', '水', '木', '金', '土'][
-                new Date(date).getDay()
+                new Date(`${date}T00:00:00`).getDay()
               ]
 
-              return <SelectItem key={date}>{`${date}(${dow})`}</SelectItem>
+              return (
+                <SelectItem
+                  key={date}
+                >{`${date.replaceAll('-', '/')}(${dow})`}</SelectItem>
+              )
             })}
           </Select>
 
@@ -214,11 +214,11 @@ export function JikkyoEpgSelector({
             startContent={<Tv2Icon className="size-4" />}
             selectedKeys={[type]}
             onSelectionChange={([key]) => {
-              const type = key as EPGv2Result['type'] | undefined
+              const type = key as EpgV1.Type | undefined
 
               if (type) {
                 setType(type)
-                callEPGv2({ date, type })
+                epgV1({ date, type })
               }
             }}
           >
